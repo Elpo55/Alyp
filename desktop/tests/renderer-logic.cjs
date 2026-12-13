@@ -2,7 +2,29 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { performanceMode, performanceModes, performanceSettings } = require("../src/performance.js");
 const { trophyChange } = require("../src/history-result.js");
-const { PreviewClock, sessionSnapshot } = require("../src/session-state.js");
+const { createPreview, PreviewClock, sessionSnapshot } = require("../src/session-state.js");
+
+test("idle debug polls preserve the last frame without rerendering it", () => {
+  const preview = createPreview();
+  let changes = 0;
+  const unsubscribe = preview.subscribe(() => changes++);
+  const last = { active: false, state: "Session ended", preview_cursor: "old:1" };
+  preview.update({ ...last, active: true, image: "image", queue: [{ brawler: "Ruby" }] });
+  assert.equal(preview.getSnapshot().status.queue, undefined);
+  preview.update(last);
+  const still = preview.getSnapshot();
+  preview.update({ ...last, frame_age_ms: 5000 });
+  assert.equal(preview.getSnapshot(), still);
+  assert.equal(still.image, "image");
+  assert.equal(changes, 2);
+  preview.update({ ...last, state: "Connection lost" });
+  assert.equal(changes, 3);
+  preview.update({ ...last, preview_cursor: null });
+  assert.equal(preview.getSnapshot().image, null);
+  unsubscribe();
+  preview.clear();
+  assert.equal(changes, 4);
+});
 
 function frame(used, fps = 20, capture = 1) {
   return {

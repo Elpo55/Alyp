@@ -22,7 +22,12 @@
   ["demonic_star_drop.png", "hold", [790, 350, 350, 350], "Press and hold to open the Demonic Drop", [1660, 980]],
   ["starr_nova_star_drop.png", "hold", [790, 350, 350, 350], "Press and hold to open the Starr Nova Drop", [1660, 980]],
   ["star_drop.png", "drop", [790, 350, 350, 350], "Open Starr Drop", [1660, 980]],
+  ["present_tree_star.png", "present", [380, 0, 380, 300], "Open Brawlidays present", [960, 590]],
   ["daily_wins.png", "daily", [0, 0, 360, 110], "Continue daily rewards", [960, 540]],
+  ["buffie_claw.png", "claw", [860, 0, 300, 720], "Collect Buffie reward", [1700, 860]],
+  ["buffie_lever.png", "claw", [160, 850, 200, 220], "Collect Buffie reward", [1700, 860]],
+  ["buffie_tap_to_open.png", "capsule", [740, 940, 440, 135], "Open Buffie capsule", [960, 540]],
+  ["buffie.png", "capsule", [780, 335, 230, 190], "Open Buffie capsule", [960, 540]],
   ["trophy_continue.png", "exit", [1545, 915, 365, 168], "Continue trophy reward", [1660, 980]],
-  ["exit_outline.png", "exit", [800, 930, 340, 130], "Exit Showdown", [950, 1000]]
+  ["exit_outline.png", "showdown", [800, 930, 340, 130], "Exit Showdown", [950, 1000]]
 ]

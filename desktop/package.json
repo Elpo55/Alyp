@@ -1,15 +1,11 @@
 {
   "name": "alyp-desktop",
-  "version": "1.0.11",
+  "version": "1.1.0",
   "private": true,
-  "main": "main.cjs",
   "scripts": {
     "build": "node build.mjs",
-    "start": "electron .",
-    "setup": "node node_modules/electron/install.js",
-    "package:win": "node package.mjs",
-    "test:headless": "node --test --test-concurrency=1 tests/engine.cjs tests/file-browser.cjs tests/workspace-store.cjs tests/renderer-logic.cjs tests/launcher.cjs",
-    "test": "npm run test:headless && node --test --test-concurrency=1 tests/workspace.cjs tests/lifecycle.cjs tests/history.cjs"
+    "start": "cargo xtask dev",
+    "test": "node --test tests/renderer-logic.cjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -22,11 +18,8 @@
     "tailwind-merge": "3.7.0"
   },
   "devDependencies": {
-    "@electron/packager": "20.3.0",
     "@tailwindcss/cli": "4.3.5",
-    "electron": "45.3.4",
     "esbuild": "0.28.2",
-    "playwright-core": "1.65.1",
     "tailwindcss": "4.3.5"
   }
 }

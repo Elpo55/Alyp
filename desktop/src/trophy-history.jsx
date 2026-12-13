@@ -7,6 +7,7 @@ import { errorMessage } from "./error-message";
 import { recordedTime } from "./history-time";
 import { matchResult } from "./history-result";
 
+const emptySeries = [];
 const height = 210;
 const left = 52;
 const top = 26;
@@ -241,24 +242,29 @@ export function TrophyHistory({ request, initialAccount, close }) {
   const [account, setAccount] = useState(initialAccount);
   const [name, setName] = useState(null);
   const [data, setData] = useState(null);
-  const [series, setSeries] = useState([]);
   const [range, setRange] = useState("page");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [pages, setPages] = useState([]);
-  const [snapshot, setSnapshot] = useState(null);
-  const through = pages.at(-1) ?? null;
-  const hasNewerPage = pages.length > 1;
+  const [page, setPage] = useState(0);
+  const series = data?.chart ?? data?.points ?? emptySeries;
+  const pageSize = data?.points.length ?? 0;
+  const end = series.length - page * pageSize;
+  const pagePoints = useMemo(
+    () => page ? series.slice(Math.max(0, end - pageSize), end) : data?.points ?? emptySeries,
+    [data?.points, series, end, pageSize, page],
+  );
+  const hasNewerPage = page > 0;
+  const hasOlderPage = end > pageSize;
   useEffect(() => {
     let current = true;
     setLoading(true);
     setError("");
-    request("trophyHistory", { brawler: name, account, through, snapshot })
+    request("trophyHistory", { brawler: name, account })
       .then((result) => {
         if (current) {
           setData(result);
-          if (result.chart) setSeries(result.chart);
+          setPage(0);
         }
       })
       .catch((reason) => {
@@ -270,9 +276,9 @@ export function TrophyHistory({ request, initialAccount, close }) {
     return () => {
       current = false;
     };
-  }, [name, account, through, snapshot, request, attempt]);
+  }, [name, account, request, attempt]);
   const chartPoints = useMemo(() => {
-    if (range === "page") return data?.points ?? [];
+    if (range === "page") return pagePoints;
     if (range === "all" || !series.length) return series;
     const cutoff = Date.parse(series.at(-1)[0]) - Number(range) * 86400000;
     let start = 0, end = series.length;
@@ -282,9 +288,9 @@ export function TrophyHistory({ request, initialAccount, close }) {
       else end = middle;
     }
     return series.slice(start);
-  }, [range, series, data?.points]);
+  }, [range, series, pagePoints]);
   const span = series.length ? Date.parse(series.at(-1)[0]) - Date.parse(series[0][0]) : 0;
-  const pagedChart = series.length > (data?.points.length ?? 0);
+  const pagedChart = hasNewerPage || hasOlderPage;
   const selectedRange = range === "page" && !pagedChart ? "all" : range;
   const ranges = [
     ...(pagedChart ? [["page", hasNewerPage ? "This page" : "Recent"]] : []),
@@ -310,8 +316,6 @@ export function TrophyHistory({ request, initialAccount, close }) {
                 setAccount(tag === "unassigned" ? "" : tag);
                 setRange("page");
                 setName(allBrawlers ? "" : null);
-                setSnapshot(null);
-                setPages([]);
               }}
             />
           )}
@@ -325,8 +329,6 @@ export function TrophyHistory({ request, initialAccount, close }) {
               setAccount(data.account);
               setName(next);
               setRange("page");
-              setSnapshot(null);
-              setPages([]);
             }}
           />}
           {!loading && !error && ranges.length > 1 && (
@@ -375,7 +377,7 @@ export function TrophyHistory({ request, initialAccount, close }) {
           ) : chartPoints.length >= 2 ? (
             <>
               <h3 className="chart-heading">Trophies by match</h3>
-              <TrophyChart key={`${data.account}:${data.selected}:${range}`}
+              <TrophyChart key={`${data.account}:${data.selected}:${range}:${range === "page" ? page : 0}`}
                 points={chartPoints} allBrawlers={allBrawlers} />
             </>
           ) : (
@@ -383,19 +385,16 @@ export function TrophyHistory({ request, initialAccount, close }) {
           )}
         </div>
       </div>
-      {!loading && !error && !!data?.points.length && (
+      {!loading && !error && !!pagePoints.length && (
         <section className="trophy-matches">
           <div className="tools spread trophy-matches-heading">
             <h3>Match results</h3>
-            {(hasNewerPage || data?.older) && (
+            {pagedChart && (
               <nav className="tools" aria-label="Trophy history pages">
-                <Button variant="outline" disabled={loading || !!error || !data?.older} onClick={() => {
-                  setAccount(data.account);
-                  setName(data.selected);
-                  setSnapshot(data.snapshot);
-                  setPages([...(pages.length ? pages : [data.newest]), data.older]);
-                }}>Older matches</Button>
-                <Button variant="outline" disabled={loading || !hasNewerPage} onClick={() => setPages(pages.slice(0, -1))}>
+                <Button variant="outline" disabled={!hasOlderPage} onClick={() => setPage(page + 1)}>
+                  Older matches
+                </Button>
+                <Button variant="outline" disabled={!hasNewerPage} onClick={() => setPage(page - 1)}>
                   Newer matches
                 </Button>
               </nav>
@@ -412,7 +411,7 @@ export function TrophyHistory({ request, initialAccount, close }) {
                 </tr>
               </thead>
               <tbody>
-                {data.points.toReversed().map(([recorded, , trophies, count, delta], index) => (
+                {pagePoints.toReversed().map(([recorded, , trophies, count, delta], index) => (
                   <tr key={index}>
                     <td>{recordedTime(recorded)}</td>
                     <td>{trophies}</td>

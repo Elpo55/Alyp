@@ -21,6 +21,39 @@ export const interruptionPhases = new Set([
 ]);
 export const resultPhases = new Set(["complete", "complete-away", "time-limit"]);
 
+const emptyPreview = { image: null, cursor: null, status: null };
+
+export function createPreview() {
+  let snapshot = emptyPreview;
+  const listeners = new Set();
+  function publish(next) {
+    if (snapshot === next) return;
+    snapshot = next;
+    for (const listener of listeners) listener();
+  }
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    update({ image, queue, ...status }) {
+      const cursor = status.preview_cursor;
+      const previous = snapshot.status;
+      if (!image && previous && !previous.active && !status.active &&
+          previous.preview_cursor === cursor && previous.queue_revision === status.queue_revision &&
+          previous.delivery === status.delivery && previous.state === status.state) return;
+      const replaceFrame = image || cursor === null;
+      publish({
+        status,
+        image: replaceFrame ? image || null : snapshot.image,
+        cursor: replaceFrame ? cursor ?? null : snapshot.cursor,
+      });
+    },
+    clear: () => publish(emptyPreview),
+  };
+}
+
 export class PreviewClock {
   interval = 80;
   due = null;

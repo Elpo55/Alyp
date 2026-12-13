@@ -1,0 +1,71 @@
+[package]
+name = "alyp-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+chrono.workspace = true
+csv = "1"
+cv-core = { package = "opencv-no-c-core", version = "=0.1.0" }
+cv-imgproc = { package = "opencv-no-c-imgproc", version = "=0.1.0" }
+dirs = "7"
+dunce = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+indexmap = { version = "2", features = ["serde"] }
+libc = "0.2"
+libloading = "0.9"
+once_cell = "1"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
+    "std",
+    "load-dynamic",
+    "api-23",
+    "cuda",
+    "directml",
+    "coreml",
+    "migraphx",
+    "rocm",
+] }
+parking_lot = "0.12"
+quick-xml = "0.42"
+rayon = "1"
+regex = "1"
+reqwest.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+sha2.workspace = true
+solidmesh-clipper = "=0.2.0"
+subtle = "2"
+tempfile.workspace = true
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+toml.workspace = true
+turbojpeg = { version = "1.5", default-features = false, features = ["cmake", "require-simd"] }
+twilight-gateway = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
+unicase = "2"
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+valle-ffmpeg-sys = { version = "0.1.0", default-features = false, features = ["avformat", "swscale"] }
+wait-timeout = "0.2"
+wide = "1"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

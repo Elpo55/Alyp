@@ -1,0 +1,18 @@
+Alyp uses ONNX models by AngelFireLA and menu templates and portraits from PylaAI.
+See assets/models/SOURCES.md and assets/menus/LICENSE.
+
+The desktop interface adapts parts of T3 Code. See t3-code.txt.
+Rust and JavaScript dependency notices are in dependencies.txt.
+
+The two PP-OCRv4 models come from PaddleOCR via RapidOCR 1.4.4 (Apache 2.0).
+https://github.com/PaddlePaddle/PaddleOCR
+https://github.com/RapidAI/RapidOCR
+
+FFmpeg 8.1.4 is built from unmodified source and loaded as shared libraries.
+The source is available at https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz.
+The build options are in media.sh. See FFmpeg-LGPL.txt for the license.
+
+JPEG previews use libjpeg-turbo. See libjpeg-turbo.md.
+This software is based in part on the work of the Independent JPEG Group.
+
+Android Debug Bridge is distributed with its notice in platform-tools/NOTICE.txt.

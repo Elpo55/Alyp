@@ -1350,6 +1350,19 @@
     }
   },
   {
+    "name": "Thunder Frogs",
+    "super_type": "charge",
+    "icon": "thunderfrogs.png",
+    "combat": {
+      "reach": 0.51296,
+      "super_reach": 0.35556,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.31574
+    }
+  },
+  {
     "name": "Vince",
     "icon": "vince.png",
     "combat": {
@@ -1359,6 +1372,30 @@
       "super_lob": true,
       "hold_seconds": 0,
       "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Rey",
+    "icon": "rey.png",
+    "combat": {
+      "reach": 0.59259,
+      "super_reach": 0.59259,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.36389
+    }
+  },
+  {
+    "name": "Ruby",
+    "icon": "ruby.png",
+    "combat": {
+      "reach": 0.57222,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.35185
     }
   }
 ]

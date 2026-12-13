@@ -20,6 +20,7 @@ try {
     minify: true,
     jsx: "automatic",
     platform: "browser",
+    target: ["safari18", "edge111"],
     define: { "process.env.NODE_ENV": '"production"' },
   });
   execFileSync(

@@ -6,7 +6,10 @@ dist/
 *.egg-info/
 *.pyc
 .alyp/
+Alyp-data/
 .ruff_cache/
 desktop/node_modules/
 desktop/out/
 desktop/.renderer-build-*/
+/target/
+desktop/src-tauri/gen/

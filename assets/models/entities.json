@@ -1,6 +1,4 @@
 {
-  "checkpoint": "../.pt/PylaEntityDetectorV3.pt",
-  "task": "pose",
   "classes": {
     "0": "player",
     "1": "teammate",
@@ -9,15 +7,18 @@
     "4": "enemy_spawnable",
     "5": "ignored_spawnable"
   },
-  "keypoints": ["ground"],
-  "kpt_shape": [1, 3],
-  "width": 640,
+  "keypoints": [
+    "ground"
+  ],
+  "kpt_shape": [
+    1,
+    3
+  ],
   "height": 384,
-  "input": "images: RGB float32 [1,3,384,640] in [0,1]. Aspect-preserving resize then centred padding (114/255).",
-  "output": "output0 float32 [1,13,5040] is cx, cy, w, h, 6 class scores, then the keypoint x, y, visibility. Apply a confidence threshold and NMS yourself.",
-  "box": "full entity extent; ground circle width, badge/model top through circle/model bottom",
+  "width": 640,
+  "source": "entities_v16_20k_n_640/weights/best.pt (30 epochs from entities_v8_ignore_n_640; v16 native 720p render)",
+  "input": "RGB float32 BCHW, centred letterbox (114/255)",
+  "box": "full entity extent; ground circle width, top of the badge WITHOUT its counters (gems / bounty stars / cubes) or of the model, whichever is higher, through circle/model bottom",
   "point": "ground position, not box centre",
-  "path": "PylaEntityDetectorV3.onnx",
-  "model_name": "PylaEntityDetectorV3",
-  "training_run": "entities_v8_ignore_n_640"
+  "test": "v16 test split (510 frames): box mAP50-95 0.896 (v8 model 0.778); player 0.975, teammate 0.956, enemy 0.950, teammate_spawnable 0.939, enemy_spawnable 0.869, ignored_spawnable 0.685"
 }

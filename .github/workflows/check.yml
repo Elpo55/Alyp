@@ -1,5 +1,14 @@
 name: Build and test
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
 
 jobs:
   checks:
@@ -10,25 +19,29 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - run: npm ci --prefix desktop
-      - run: npm run build --prefix desktop
-      - run: python -m pip install ".[discord]"
-      - run: npm run setup --prefix desktop
-      - if: runner.os == 'Linux'
-        run: xvfb-run -a npm test --prefix desktop
-      - if: runner.os != 'Linux'
-        run: npm test --prefix desktop
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
       - if: runner.os == 'Windows'
-        shell: pwsh
+        uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib
+      - if: runner.os == 'Linux'
         run: |
-          $env:ALYP_TEST_LAUNCHER = python -c "import pathlib, alyp; print(pathlib.Path(alyp.__file__).parent / 'alyp-launcher.exe')"
-          node --test desktop/tests/launcher.cjs
-      - if: hashFiles('tests/test_*.py') != ''
-        run: python -m unittest discover -s tests -v
-      - run: python -m alyp doctor
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev patchelf libayatana-appindicator3-dev build-essential curl file libssl-dev libxdo-dev libclang-dev nasm xvfb xauth
+      - if: runner.os == 'macOS'
+        run: command -v nasm || brew install nasm
+      - run: npm ci --prefix desktop
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a cargo xtask test
+      - if: runner.os == 'Windows'
+        env:
+          MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
+        run: cargo xtask test
+      - if: runner.os == 'macOS'
+        run: cargo xtask test

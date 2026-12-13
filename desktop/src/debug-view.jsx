@@ -1,37 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Download, Monitor, Pause, Play } from "lucide-react";
 import { Button } from "../ui/Button";
+import { DeviceBenchmark } from "./device-benchmark";
 
-const emptyPreview = { image: null, cursor: null, status: null };
-
-export function createPreview() {
-  let snapshot = emptyPreview;
-  const listeners = new Set();
-  function publish(next) {
-    if (snapshot === next) return;
-    snapshot = next;
-    for (const listener of listeners) listener();
-  }
-  return {
-    getSnapshot: () => snapshot,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    update(status) {
-      const { image, preview_cursor: cursor } = status;
-      const replaceFrame = image || cursor === null;
-      publish({
-        status,
-        image: replaceFrame ? image || null : snapshot.image,
-        cursor: replaceFrame ? cursor ?? null : snapshot.cursor,
-      });
-    },
-    clear: () => publish(emptyPreview),
-  };
-}
-
-export function Debug({ openDashboard, preview, frozen, setFrozen, status: session, statusError, task, api, showTimings, setShowTimings }) {
+export function Debug({ serial, profile, openDashboard, preview, frozen, setFrozen, status: session, statusError, task, api, showTimings, setShowTimings }) {
   const { image, status } = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
   const current = status ?? session;
   const imageSource = useMemo(() => image && "data:image/jpeg;base64," + image, [image]);
@@ -100,15 +72,18 @@ export function Debug({ openDashboard, preview, frozen, setFrozen, status: sessi
     <section className="page debug-page">
       <header className="tools spread">
         <h1>Debug</h1>
-        {image && <div className="tools">
-          {(live || frozen) && <Button variant="outline" onClick={() => setFrozen(!frozen)}>
+        <div className="tools">
+          {serial && !session.active && !statusError && (
+            <DeviceBenchmark key={serial} api={api} serial={serial} profile={profile} />
+          )}
+          {image && (live || frozen) && <Button variant="outline" onClick={() => setFrozen(!frozen)}>
             {frozen ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
             {frozen ? "Resume preview" : "Freeze preview"}
           </Button>}
-          <Button variant="outline" onClick={() => task(() => api("export", { jpeg: image }))}>
+          {image && <Button variant="outline" onClick={() => task(() => api("export", { jpeg: image }))}>
             <Download aria-hidden="true" />Export JPEG
-          </Button>
-        </div>}
+          </Button>}
+        </div>
       </header>
       <figure className="debug-capture">
         <figcaption>

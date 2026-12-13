@@ -1,0 +1,13 @@
+[package]
+name = "alyp-style"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+monty = "=1.7.0"
+monty-alloc = { version = "=1.7.0", features = ["exit-code"] }
+monty-types = "=1.7.0"
+serde_json.workspace = true

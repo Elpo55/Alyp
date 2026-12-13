@@ -3,6 +3,13 @@ on:
   workflow_dispatch:
   push:
     branches: [macos-desktop]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+
 jobs:
   package:
     strategy:
@@ -16,16 +23,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - run: bash tools/package-macos.sh
+      - run: command -v nasm || brew install nasm
+      - run: npm ci --prefix desktop
+      - run: cargo xtask test
+      - run: cargo xtask package
       - uses: actions/upload-artifact@v6
         with:
           name: Alyp-macos-${{ matrix.arch }}
-          path: dist/Alyp-macos-*.zip
+          path: dist/Alyp-macos-${{ matrix.arch }}.zip
           if-no-files-found: error
           compression-level: 0

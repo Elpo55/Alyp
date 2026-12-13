@@ -1,5 +1,4 @@
 {
-  "checkpoint": "../.pt/PylaWallDetectorV4.pt",
   "class_ids": {
     "0": "ground",
     "1": "wall",
@@ -14,7 +13,8 @@
     "10": "speed",
     "11": "slow",
     "12": "damage",
-    "13": "fragile"
+    "13": "fragile",
+    "14": "gas"
   },
   "width": 832,
   "height": 480,
@@ -24,7 +24,6 @@
     "confidence": "float32 [1,480,832] softmax probability of that class"
   },
   "target": "projected ground occupancy",
-  "path": "PylaWallDetectorV4.onnx",
-  "model_name": "PylaWallDetectorV4",
-  "training_run": "terrain20k_v8_cont"
+  "training_run": "terrain20k_v16_fine_832/weights/best.pt",
+  "sha256": "3b4abff6df082583d113079bb26c14e9c89802c5726efb3c300a66e696427622"
 }

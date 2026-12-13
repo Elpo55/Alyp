@@ -7,15 +7,24 @@ import { rosterKey } from "../roster.cjs";
 
 const number = new Intl.NumberFormat("en-US");
 
+const wallpaperWidths = {
+  amber: 3272, christmas: 2880, dark: 2912, ember: 2912,
+  forest: 2944, light: 2944, ocean: 2912, plum: 2944,
+};
+
 const Wallpaper = memo(function Wallpaper({ theme }) {
   if (!theme) return null;
+  const file = theme + ".webp";
+  const sizes = theme === "christmas" ? "max(100vw, 178vh)" : `min(100vw, 181vh, ${wallpaperWidths[theme]}px)`;
   return (
     <picture aria-hidden="true">
-      <source media="(max-width: 1440px) and (max-height: 798px) and (max-resolution: 1dppx)"
-        srcSet={`wallpapers/compact/${theme}.webp`} />
-      <source media="(max-width: 1920px) and (max-height: 1080px) and (max-resolution: 1dppx)"
-        srcSet={`wallpapers/full-hd/${theme}.webp`} />
-      <img alt="" draggable={false} src={`wallpapers/${theme}.webp`} />
+      <img
+        alt=""
+        draggable={false}
+        sizes={sizes}
+        srcSet={`wallpapers/compact/${file} 1440w, wallpapers/full-hd/${file} 1920w, wallpapers/${file} ${wallpaperWidths[theme]}w`}
+        src={`wallpapers/${file}`}
+      />
     </picture>
   );
 });

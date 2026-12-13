@@ -25,7 +25,7 @@ import {
 import { Button } from "../ui/Button";
 import { AppSidebar } from "./app-sidebar";
 import { Checkbox } from "../ui/Checkbox";
-import { createPreview, Debug } from "./debug-view";
+import { Debug } from "./debug-view";
 import { IconButton } from "../ui/IconButton";
 import { Logs } from "./logs-view";
 import { SettingsContent, SettingsPanel, Playstyles } from "./workspace";
@@ -46,7 +46,7 @@ import { DashboardBanner, QueueSummary } from "./dashboard";
 import { DisplayNameForm, Welcome } from "./display-name";
 import { playerTag, queueMoveLimit, reorderByTrophies, standings, trophyPositions } from "../roster.cjs";
 import { palettes, themeOptions } from "../themes.cjs";
-import { PreviewClock, interruptionPhases, resultPhases, sessionLabels, sessionSnapshot } from "./session-state";
+import { createPreview, PreviewClock, interruptionPhases, resultPhases, sessionLabels, sessionSnapshot } from "./session-state";
 
 const defaultProfile =
   'default_playstyle = "balanced"\n\n[[queue]]\nbrawler = ""\nmatches = 0\n';
@@ -951,6 +951,7 @@ function App() {
           ) : page === "debug" ? (
             !background && <Debug openDashboard={() => go("session")}
               frozen={previewFrozen} setFrozen={setPreviewFrozen}
+              serial={deviceReady ? serial : null} profile={profile}
               {...{ preview, status, statusError, task, api, showTimings, setShowTimings }} />
           ) : page === "settings" ? (
             <section className="page settings-page">

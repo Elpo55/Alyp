@@ -1,0 +1,18 @@
+{
+  "productName": "Alyp",
+  "identifier": "com.alyp.desktop",
+  "build": {
+    "frontendDist": "../out",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../icon.ico", "../out/brand.png"]
+  }
+}

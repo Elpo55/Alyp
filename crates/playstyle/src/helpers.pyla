@@ -1,0 +1,163 @@
+import math, random, time
+
+JOYSTICK_RADIUS = 100
+height = 1080
+TILE_SIZE = 54
+PI = math.pi
+debug = False
+current_brawler = brawler
+height_ratio = 1
+width_ratio = width / 1920
+seconds_to_hold_attack_after_reaching_max = 0
+movement = (0, 0)
+actions = []
+enemy_data = enemy_brawler_data + enemy_spawnable_data
+
+
+def attack(touch_up=True, touch_down=True):
+    if touch_down or touch_up:
+        actions.append(
+            "attack" if touch_down and touch_up else "hold" if touch_down else "release"
+        )
+
+
+def use_super():
+    actions.append("super")
+
+
+def use_gadget():
+    actions.append("gadget")
+
+
+def use_hypercharge():
+    actions.append("hypercharge")
+
+
+def normalize_move(x, y, radius=JOYSTICK_RADIUS):
+    length = math.hypot(x, y)
+    return (x * radius / length, y * radius / length) if length else (0, 0)
+
+
+def get_entity_pos(box):
+    return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+
+def get_actual_player_box(box):
+    x = (box[0] + box[2]) / 2
+    return [x - 53, box[3] - 106, x + 53, box[3]]
+
+
+def get_distance(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def get_brawler_range(name):
+    info = brawlers_info[name]
+    return info["safe_range"], info["attack_range"], info["super_range"]
+
+
+def must_brawler_hold_attack(name, infos=None):
+    return brawlers_info[name]["hold_attack"] > 0
+
+
+def is_there_enemy(enemies):
+    return bool(enemies)
+
+
+is_there_enemy_spawnable = is_there_enemy
+
+
+def is_enemy_spawnable(box):
+    return box in enemy_spawnable_data
+
+
+def intersects(a, b, boxes, margin):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    for x1, y1, x2, y2 in boxes:
+        lo, hi = 0, 1
+        for start, delta, low, high in (
+            (a[0], dx, x1 - margin, x2 + margin),
+            (a[1], dy, y1 - margin, y2 + margin),
+        ):
+            if delta == 0:
+                if not low <= start <= high:
+                    lo = 2
+                    break
+            else:
+                u, v = (low - start) / delta, (high - start) / delta
+                lo, hi = max(lo, min(u, v)), min(hi, max(u, v))
+        if lo <= hi:
+            return True
+    return False
+
+
+def is_enemy_hittable(player_pos, enemy_pos, walls_list, skill_type):
+    ignores = brawlers_info[brawler][
+        "ignore_walls_for_supers"
+        if skill_type == "super"
+        else "ignore_walls_for_attacks"
+    ]
+    return ignores or not intersects(player_pos, enemy_pos, walls_list, 0)
+
+
+def is_path_blocked(player_box, move_direction, walls_list, distance=None):
+    if distance is None:
+        distance = TILE_SIZE
+    x, y = get_entity_pos(get_actual_player_box(player_box))
+    dx, dy = move_direction
+    length = math.hypot(dx, dy)
+    return bool(
+        length >= 1
+        and intersects(
+            (x, y),
+            (x + dx * distance / length, y + dy * distance / length),
+            walls_list,
+            53,
+        )
+    )
+
+
+def find_closest_enemy(enemies, player_coords, walls_list, skill_type="attack"):
+    best = None
+    for box in enemies:
+        pos = get_entity_pos(box)
+        candidate = (
+            not is_enemy_hittable(player_coords, pos, walls_list, skill_type),
+            get_distance(player_coords, pos),
+            pos,
+        )
+        if best is None or candidate < best:
+            best = candidate
+    return (best[2], best[1]) if best else (None, None)
+
+
+def find_closest_teammate(teammates, player_coords, walls_list):
+    if not teammates:
+        return None, float("inf")
+    distance, pos = min(
+        (get_distance(player_coords, get_entity_pos(box)), get_entity_pos(box))
+        for box in teammates
+    )
+    return pos, distance
+
+
+find_closest_enemy_spawnable = find_closest_enemy
+
+
+def get_random_movement():
+    return random.randint(-75, 75), random.randint(-75, 75)
+
+
+def is_there_poison_gas(player_data, threshold=7000, area_from_player_checked=1.5):
+    return gas_counts(threshold, area_from_player_checked)
+
+
+def rotate_movement(move_str, angle_radian):
+    x, y = move_str
+    return x * math.cos(angle_radian) - y * math.sin(angle_radian), x * math.sin(
+        angle_radian
+    ) + y * math.cos(angle_radian)
+
+
+time_now = time.time
+random_int = random.randint

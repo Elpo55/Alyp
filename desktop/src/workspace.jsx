@@ -16,6 +16,11 @@ import { brawlersByKey } from "./brawler-catalog";
 import { rosterKey } from "../roster.cjs";
 import { IconButton } from "../ui/IconButton";
 
+const gamePackages = [
+  ["com.supercell.brawlstars", "Brawl Stars"],
+  ["bsd.suitcase.release", "Brawl Stars (BSD)"],
+];
+
 const providers = [
   ["auto", "Automatic"],
   ["cpu", "CPU"],
@@ -122,6 +127,10 @@ export function SettingsPanel({
         </Button>
       </section>
     );
+
+  const gamePackage = doc.package ?? gamePackages[0][0];
+  const packages = gamePackages.some(([id]) => id === gamePackage)
+    ? gamePackages : [...gamePackages, [gamePackage, gamePackage]];
 
   function update(key, value) {
     setProfile(stringify({ ...doc, [key]: value }));
@@ -249,6 +258,15 @@ export function SettingsPanel({
             {number("reconnect_seconds", "ADB reconnect timeout (s)", 30, {
               max: 120,
             })}
+            <label>
+              Game app
+              <Dropdown
+                label="Game app"
+                value={gamePackage}
+                onChange={(value) => update("package", value)}
+                options={packages}
+              />
+            </label>
           </div>
           <p className="hint">
             Use zero to start video at the device resolution. PNG captures use the full device resolution.
@@ -277,20 +295,23 @@ export function SettingsPanel({
                 }}
               />
             </label>
+            {number("frozen_screen_restart", "Restart if frozen (s)", 60, { max: 86400 })}
+            {number("no_detections_restart", "Restart if no player (s)", 300, { max: 86400 })}
           </div>
           <p className="hint">
-            Zero means no time limit.
+            Set any timer to zero to disable it.
           </p>
           <div className="form-stack">
             {[
               ["resume_queue", "Resume unfinished queue on this device"],
               ["play_again_on_win", "Play again after a win"],
+              ["press_showdown_exit", "Exit Showdown after elimination", true],
               ["recover_game", "Open the game if it isn’t running"],
               ["notify_goals", "Desktop notifications for completed goals"],
-            ].map(([key, label]) => (
+            ].map(([key, label, initial = false]) => (
               <label key={key} className="checkbox-label">
                 <Checkbox
-                  checked={doc[key] === true}
+                  checked={doc[key] ?? initial}
                   onCheckedChange={(checked) => update(key, checked)}
                 />
                 {label}

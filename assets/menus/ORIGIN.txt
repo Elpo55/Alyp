@@ -1,1 +1,3 @@
-Menu reference images are from PylaAI Public v0.8.20, images/states, images/end_results and images/star_drop_types. Result images and trophies_screen.png were renamed for clarity. Original project: https://github.com/PylaAI/PylaAI, CC BY-NC 4.0. Matching and resolution adaptation are implemented in Alyp.
+The menu references come from PylaAI v0.8.20, with Brawlidays and Buffie screens added from v0.8.23. Result images and trophies_screen.png were renamed. Alyp handles matching and resolution changes. The CC BY-NC 4.0 license is included here.
+
+https://github.com/PylaAI/PylaAI/tree/1e045bbc3ff6c5c21d964cdd6b2720544f81fa02/images
