@@ -1,6 +1,6 @@
 # Alyp
 
-![Alyp dashboard with a brawler queue](assets/dashboard.png)
+![Alyp dashboard showing Colt at 842 of 1,000 trophies and four brawlers queued for Brawl Ball](assets/dashboard.png)
 
 Alyp plays Brawl Stars on an Android phone or emulator. Pick your brawlers, set a target for each one, and start the queue from your computer.
 
