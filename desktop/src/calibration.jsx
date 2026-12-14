@@ -3,18 +3,20 @@ import { ArrowLeft, FolderOpen, Save, Undo2 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Disclosure } from "./disclosure";
 import { NumberSetting } from "./number-setting";
+import { msg, t } from "./i18n";
 
-const steps = [
-  "Top-left corner of the game",
-  "Bottom-right corner of the game",
-  "Movement joystick center",
-  "Attack button",
-  "Super button",
-  "Gadget button",
-  "Hypercharge button",
+const stepLabels = [
+  msg("Top-left corner of the game"),
+  msg("Bottom-right corner of the game"),
+  msg("Movement joystick center"),
+  msg("Attack button"),
+  msg("Super button"),
+  msg("Gadget button"),
+  msg("Hypercharge button"),
 ];
 
 export function Calibration({ capture, points, setPoints, open, save, back, busy }) {
+  const steps = stepLabels.map(label => t(label));
   const [position, setPosition] = useState(["50", "50"]);
   const [start, end] = points;
   const outside = points.findIndex(
@@ -23,9 +25,9 @@ export function Calibration({ capture, points, setPoints, open, save, back, busy
   );
   const issue =
     end && (end[0] <= start[0] || end[1] <= start[1])
-      ? "Place the bottom-right corner below and to the right of the top-left corner."
+      ? t("Place the bottom-right corner below and to the right of the top-left corner.")
       : outside >= 0
-        ? `Move point ${outside + 1} (${steps[outside]}) inside the game area.`
+        ? t("Move point {number} ({step}) inside the game area.", { number: outside + 1, step: steps[outside] })
         : "";
   function coordinate(index, axis, value) {
     setPoints(
@@ -37,17 +39,17 @@ export function Calibration({ capture, points, setPoints, open, save, back, busy
   return (
     <section className="page">
       <div className="tools spread">
-        <h1>Calibration</h1>
+        <h1>{t("Calibration")}</h1>
         <Button variant="ghost" onClick={back} disabled={busy}>
           <ArrowLeft />
-          Device settings
+          {t("Device settings")}
         </Button>
       </div>
 
       <div className="tools">
         <Button variant="outline" onClick={open} disabled={busy}>
           <FolderOpen />
-          Open screenshot
+          {t("Open screenshot")}
         </Button>
 
         <Button
@@ -56,7 +58,7 @@ export function Calibration({ capture, points, setPoints, open, save, back, busy
           onClick={() => setPoints(points.slice(0, -1))}
         >
           <Undo2 />
-          Undo last point
+          {t("Undo last point")}
         </Button>
       </div>
 
@@ -66,7 +68,7 @@ export function Calibration({ capture, points, setPoints, open, save, back, busy
             {issue ||
               (points.length < 7
                 ? steps[points.length] + " (" + (points.length + 1) + "/7)"
-                : "Check the seven points before saving.")}
+                : t("Check the seven points before saving."))}
           </p>
 
           {points.length < 7 && (
@@ -83,7 +85,7 @@ export function Calibration({ capture, points, setPoints, open, save, back, busy
                 <label key={axis}>
                   {axis} (%)
                   <input
-                    aria-label={"Next point " + axis + " (%)"}
+                    aria-label={t("Next point {axis} (%)", { axis })}
                     type="number"
                     min="0"
                     max="100"
@@ -102,7 +104,7 @@ export function Calibration({ capture, points, setPoints, open, save, back, busy
                 </label>
               ))}
               <Button type="submit" variant="outline" disabled={busy || position.includes("")}>
-                Place point
+                {t("Place point")}
               </Button>
             </form>
           )}
@@ -127,11 +129,11 @@ export function Calibration({ capture, points, setPoints, open, save, back, busy
           </div>
 
           {points.length > 0 && (
-            <Disclosure title="Adjust marked points">
+            <Disclosure title={t("Adjust marked points")}>
               <table className="coordinate-table">
                 <thead>
                   <tr>
-                    <th>Point</th>
+                    <th>{t("Point")}</th>
                     <th>X (%)</th>
                     <th>Y (%)</th>
                   </tr>
@@ -168,13 +170,13 @@ export function Calibration({ capture, points, setPoints, open, save, back, busy
               onClick={save}
             >
               <Save />
-              Save
+              {t("Save")}
             </Button>
           </div>
         </>
       ) : (
         <p className="muted">
-          Open a landscape screenshot to mark your in-game controls.
+          {t("Open a landscape screenshot to mark your in-game controls.")}
         </p>
       )}
     </section>

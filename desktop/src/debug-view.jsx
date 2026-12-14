@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { ChevronDown, Download, Monitor, Pause, Play } from "lucide-react";
 import { Button } from "../ui/Button";
 import { DeviceBenchmark } from "./device-benchmark";
+import { t } from "./i18n";
 
 export function Debug({ serial, profile, openDashboard, preview, frozen, setFrozen, status: session, statusError, task, api, showTimings, setShowTimings }) {
   const { image, status } = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
   const current = status ?? session;
   const imageSource = useMemo(() => image && "data:image/jpeg;base64," + image, [image]);
   const live = !frozen && !statusError && (current.frame_live ?? Boolean(current.active && !current.paused));
-  const name = frozen ? "Frozen frame" : live ? "Latest game frame" : "Last captured frame";
+  const name = frozen ? t("Frozen frame") : live ? t("Latest game frame") : t("Last captured frame");
   const timings = (live || frozen) && current.timings;
   const [rates, setRates] = useState(null);
   const counters = useRef(null);
@@ -53,41 +54,41 @@ export function Debug({ serial, profile, openDashboard, preview, frozen, setFroz
     }, 1000);
     return () => clearInterval(timer);
   }, [live, current.queue_revision]);
-  const interruption = statusError ? "Waiting for the session engine…"
-    : current.paused ? "Session paused"
-    : current.frame_stale ? "Waiting for a fresh Android frame"
+  const interruption = statusError ? t("Waiting for the session engine…")
+    : current.paused ? t("Session paused")
+    : current.frame_stale ? t("Waiting for a fresh Android frame")
     : !current.selection && current.state;
   const details = timings && showTimings ? [
-    ["Delivery", current.delivery],
-    ["Capture", { video: "H.264", snapshot: "PNG" }[timings.capture]],
-    ["Resolution", timings.capture_size?.join(" × ")],
-    ["Inference", timings.provider?.replace("ExecutionProvider", "")],
-    ["Before processing", timings.arrival_age_ms, "ms"],
-    ["Vision", timings.vision_ms, "ms"],
-    ["Decision", timings.decision_ms, "ms"],
-    ["Last menu read", timings.ocr_ms, "ms"],
-    current.frame_age_ms != null ? ["Frame age", current.frame_age_ms, "ms"] : ["Processing latency", current.ms, "ms"],
+    [t("Delivery"), current.delivery],
+    [t("Capture"), { video: "H.264", snapshot: "PNG" }[timings.capture]],
+    [t("Resolution"), timings.capture_size?.join(" × ")],
+    [t("Inference"), timings.provider?.replace("ExecutionProvider", "")],
+    [t("Before processing"), timings.arrival_age_ms, "ms"],
+    [t("Vision"), timings.vision_ms, "ms"],
+    [t("Decision"), timings.decision_ms, "ms"],
+    [t("Last menu read"), timings.ocr_ms, "ms"],
+    current.frame_age_ms != null ? [t("Frame age"), current.frame_age_ms, "ms"] : [t("Processing latency"), current.ms, "ms"],
   ].filter(([, value]) => value != null && value !== "") : [];
   return (
     <section className="page debug-page">
       <header className="tools spread">
-        <h1>Debug</h1>
+        <h1>{t("Debug")}</h1>
         <div className="tools">
           {serial && !session.active && !statusError && (
             <DeviceBenchmark key={serial} api={api} serial={serial} profile={profile} />
           )}
           {image && (live || frozen) && <Button variant="outline" onClick={() => setFrozen(!frozen)}>
             {frozen ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-            {frozen ? "Resume preview" : "Freeze preview"}
+            {frozen ? t("Resume preview") : t("Freeze preview")}
           </Button>}
           {image && <Button variant="outline" onClick={() => task(() => api("export", { jpeg: image }))}>
-            <Download aria-hidden="true" />Export JPEG
+            <Download aria-hidden="true" />{t("Export JPEG")}
           </Button>}
         </div>
       </header>
       <figure className="debug-capture">
         <figcaption>
-          <strong>{image ? name : "Game preview"}</strong>
+          <strong>{image ? name : t("Game preview")}</strong>
           {image && (statusError || current.active) && <span role="status">{live || frozen ? current.state : interruption}</span>}
         </figcaption>
         <div className="debug-stage">
@@ -102,10 +103,10 @@ export function Debug({ serial, profile, openDashboard, preview, frozen, setFroz
             <div className="debug-placeholder">
               <Monitor size={24} aria-hidden="true" />
               <p>
-                {statusError || current.active ? interruption || "Waiting for a game frame…" : "No active session."}
+                {statusError || current.active ? interruption || t("Waiting for a game frame…") : t("No active session.")}
               </p>
               {!current.active && !statusError && (
-                <Button variant="outline" onClick={openDashboard}>Open dashboard</Button>
+                <Button variant="outline" onClick={openDashboard}>{t("Open dashboard")}</Button>
               )}
             </div>
           )}
@@ -114,19 +115,19 @@ export function Debug({ serial, profile, openDashboard, preview, frozen, setFroz
           <footer className="debug-metrics">
             {live && rates && (
               <div className="debug-rates">
-                {rates.capture != null && <span>{rates.capture} FPS capture</span>}
-                {rates.processing != null && <span>{rates.processing} FPS decisions</span>}
-                <span>{rates.preview} FPS preview</span>
+                {rates.capture != null && <span>{t("{fps} FPS capture", { fps: rates.capture })}</span>}
+                {rates.processing != null && <span>{t("{fps} FPS decisions", { fps: rates.processing })}</span>}
+                <span>{t("{fps} FPS preview", { fps: rates.preview })}</span>
               </div>
             )}
             {timings && <Button variant="ghost-muted" size="sm" aria-expanded={showTimings}
               aria-controls={showTimings ? "debug-timings" : undefined} onClick={() => setShowTimings(value => !value)}>
-              Frame details <ChevronDown aria-hidden="true" />
+              {t("Frame details")} <ChevronDown aria-hidden="true" />
             </Button>}
             {timings && showTimings && (
               <dl id="debug-timings" className="debug-timings">
                 {details.map(([label, value, unit]) => <div key={label}>
-                  <dt>{label}</dt><dd>{value}{unit && ` ${unit}`}</dd>
+                  <dt>{label}</dt><dd>{unit ? t("{value} ms", { value }) : value}</dd>
                 </div>)}
               </dl>
             )}

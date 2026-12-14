@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Search, X } from "lucide-react";
 import { IconButton } from "./IconButton";
+import { t } from "../src/i18n";
 
 export function SearchField({ label, placeholder = label, inputRef, className = "", value, onChange, ...props }) {
   const field = useRef(null);
@@ -20,7 +21,7 @@ export function SearchField({ label, placeholder = label, inputRef, className = 
       {value && (
         <IconButton
           icon={X}
-          label="Clear search"
+          label={t("Clear search")}
           onClick={() => {
             onChange("");
             target.current?.focus();

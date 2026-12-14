@@ -2,9 +2,12 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/Popover";
+import { dateFormat, t } from "./i18n";
 
 const dayLength = 86400000;
-const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// 2024-01-01 is a Monday; the calendar grid starts on Monday.
+const weekdays = () => Array.from({ length: 7 }, (_, index) =>
+  dateFormat({ weekday: "short", timeZone: "UTC" }).format(Date.UTC(2024, 0, 1 + index)));
 const iso = (date) => date.toISOString().split("T")[0];
 function dateOf(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000"))
@@ -106,7 +109,7 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
             aria-label={label}
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? errorId : undefined}
-            placeholder="YYYY-MM-DD"
+            placeholder={t("YYYY-MM-DD")}
             value={draft}
             onKeyDown={(event) => {
               if (event.key === "Escape" && invalid) setDraft(value);
@@ -122,20 +125,20 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={"Choose " + label + " date"}
+                aria-label={t("Choose {field} date", { field: label })}
               />
             }
           >
             <CalendarDays />
           </PopoverTrigger>
         </span>
-        <PopoverPopup aria-label={label + " calendar"} initialFocus={activeDay}>
+        <PopoverPopup aria-label={t("{field} calendar", { field: label })} initialFocus={activeDay}>
           <div className="date-calendar">
             <div className="calendar-heading">
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Previous month"
+                aria-label={t("Previous month")}
                 disabled={
                   month === "0001-01-01" ||
                   (min && min.slice(0, 7) >= month.slice(0, 7))
@@ -145,16 +148,16 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
                 <ChevronLeft />
               </Button>
               <strong aria-live="polite">
-                {first.toLocaleDateString("en", {
+                {dateFormat({
                   month: "long",
                   year: "numeric",
                   timeZone: "UTC",
-                })}
+                }).format(first)}
               </strong>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Next month"
+                aria-label={t("Next month")}
                 disabled={
                   month === "9999-12-01" ||
                   (max && max.slice(0, 7) <= month.slice(0, 7))
@@ -166,11 +169,11 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
             </div>
             <div
               role="grid"
-              aria-label="Calendar dates"
+              aria-label={t("Calendar dates")}
               className="calendar-grid"
             >
               <div role="row">
-                {weekdays.map((day) => (
+                {weekdays().map((day) => (
                   <span role="columnheader" key={day}>
                     {day}
                   </span>
@@ -208,7 +211,7 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
             </div>
             <div className="calendar-actions">
               <Button variant="ghost" size="sm" onClick={() => choose("")}>
-                Clear
+                {t("Clear")}
               </Button>
               <Button
                 variant="ghost"
@@ -216,7 +219,7 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
                 disabled={!allowed(today)}
                 onClick={() => choose(today)}
               >
-                Today
+                {t("Today")}
               </Button>
             </div>
           </div>
@@ -224,7 +227,7 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
       </Popover>
       {invalid && (
         <span id={errorId} className="date-error" role="alert">
-          Use YYYY-MM-DD within the selected date range.
+          {t("Use YYYY-MM-DD within the selected date range.")}
         </span>
       )}
     </span>

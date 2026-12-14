@@ -165,6 +165,7 @@ impl Host {
                 "displayName": workspace.text("displayName")?,
                 "theme": theme,
                 "sidebarDancer": workspace.text("sidebarDancer")? != "0",
+                "language": workspace.text("language")?,
                 "minimized": false,
                 "device": workspace.text("device")?,
                 "deviceAddress": workspace.text("deviceAddress")?,
@@ -196,6 +197,15 @@ impl Host {
                         .context("Invalid sidebar preference")?;
                     w.save(&[("sidebarDancer", if enabled { "1" } else { "0" })])?;
                     return Ok(enabled.into());
+                }
+                "setLanguage" => {
+                    let language = data["language"].as_str().unwrap_or_default();
+                    ensure!(
+                        matches!(language, "" | "en" | "fr" | "es" | "pt-BR" | "ru"),
+                        "Unknown language"
+                    );
+                    w.save(&[("language", language)])?;
+                    return Ok(language.into());
                 }
                 "theme" => {
                     let name = text(data, "preference")?;
@@ -396,8 +406,10 @@ mod tests {
         assert!(init["profile"].is_null());
         assert_eq!(init["theme"], "dark");
         assert_eq!(init["sidebarDancer"], true);
+        assert_eq!(init["language"], "");
         host.request("saveDisplayName", json!({"displayName":"  Riley "}))?;
         host.request("setSidebarDancer", json!({"enabled":false}))?;
+        host.request("setLanguage", json!({"language":"pt-BR"}))?;
         host.request("theme", json!({"preference":"ember","resolved":"ember"}))?;
         host.request("rememberDevice", json!({"device":"test-01"}))?;
         host.request("remember", json!({"name":"Original","profile":"fps=20"}))?;
@@ -417,7 +429,8 @@ mod tests {
                 "rosterTag": null,
                 "minimized": false,
                 "theme": "ember",
-                "sidebarDancer": false
+                "sidebarDancer": false,
+                "language": "pt-BR"
             })
         );
         host.request("remember", json!({"name":"Change","profile":"fps=30"}))?;
@@ -439,6 +452,10 @@ mod tests {
                 .is_err()
         );
         assert!(host.request("unknown", json!({})).is_err());
+        assert!(
+            host.request("setLanguage", json!({"language":"xx"}))
+                .is_err()
+        );
         host.request("saveProfile", json!({"name":"Working","profile":"fps=10"}))?;
         assert!(
             host.close(

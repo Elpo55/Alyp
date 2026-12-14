@@ -9,6 +9,7 @@ import { NumberSetting } from "./number-setting";
 import { hasQueueTarget, rosterKey } from "../roster.cjs";
 import { useScrollEdges } from "./scroll-edges";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, UserRound } from "lucide-react";
+import { brawlerName, compare, formatNumber, t } from "./i18n";
 
 const Catalog = React.memo(function Catalog({ shown, selected, choose, stats, positions }) {
   const [focusedKey, setFocusedKey] = useState(null);
@@ -37,15 +38,15 @@ const Catalog = React.memo(function Catalog({ shown, selected, choose, stats, po
     buttons[Math.max(0, Math.min(next, buttons.length - 1))].focus();
   }
   return (
-    <div className="brawler-catalog" role="toolbar" aria-label="Choose a brawler" onKeyDown={navigate}>
+    <div className="brawler-catalog" role="toolbar" aria-label={t("Choose a brawler")} onKeyDown={navigate}>
       {shown.map((item) => {
         const record = stats.get(item.key);
         const order = positions.get(item.key);
         return (
           <button
             key={item.key}
-            aria-label={"Select " + item.name}
-            aria-description={order ? "Queue position " + order : undefined}
+            aria-label={t("Select {brawler}", { brawler: item.label })}
+            aria-description={order ? t("Queue position {position}", { position: order }) : undefined}
             aria-pressed={selected === item.key}
             tabIndex={item.key === tabStop ? 0 : -1}
             onFocus={() => setFocusedKey(item.key)}
@@ -56,9 +57,9 @@ const Catalog = React.memo(function Catalog({ shown, selected, choose, stats, po
             ) : (
               <UserRound aria-hidden="true" />
             )}
-            {order && <span className="catalog-order" title={"Queue position " + order}>{order}</span>}
-            <span>{item.name}</span>
-            {record && <small>{record.trophies} trophies</small>}
+            {order && <span className="catalog-order" title={t("Queue position {position}", { position: order })}>{order}</span>}
+            <span>{item.label}</span>
+            {record && <small>{t("{count} trophies", { count: record.trophies })}</small>}
           </button>
         );
       })}
@@ -89,7 +90,7 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
         Array.from(stats, ([key, item]) => ({ ...item, key })).filter(
           (item) => !brawlersByKey.has(item.key),
         ),
-      ),
+      ).map((item) => ({ ...item, label: brawlerName(item.name) })),
     [stats],
   );
   const query = search.trim().toLowerCase();
@@ -99,11 +100,13 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
       available
         .filter(
           (item) =>
-            (key ? item.key.includes(key) : item.name.toLowerCase().includes(query)) &&
+            (key
+              ? item.key.includes(key) || rosterKey(item.label).includes(key)
+              : item.name.toLowerCase().includes(query) || item.label.toLowerCase().includes(query)) &&
             (!owned || !stats.size || stats.has(item.key)),
         )
         .sort((a, b) => {
-          if (sort === "name") return (descending ? -1 : 1) * a.name.localeCompare(b.name);
+          if (sort === "name") return (descending ? -1 : 1) * compare(a.label, b.label);
           const first = stats.get(a.key)?.[sort];
           const second = stats.get(b.key)?.[sort];
           if ((first == null) !== (second == null))
@@ -111,7 +114,7 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
           return (
             (descending ? -1 : 1) *
             (((first ?? 0) - (second ?? 0)) ||
-              a.name.localeCompare(b.name))
+              compare(a.label, b.label))
           );
         }),
     [available, key, query, descending, stats, sort, owned],
@@ -144,7 +147,7 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
           <SearchField
             className="catalog-search"
             inputRef={searchField}
-            label="Search brawlers"
+            label={t("Search brawlers")}
             value={search}
             onChange={setSearch}
             onKeyDown={(event) => {
@@ -162,12 +165,12 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
           <div className="catalog-sort">
             {!!stats.size && (
               <Dropdown
-                label="Sort catalog"
+                label={t("Sort catalog")}
                 value={sort}
                 options={[
-                  ["name", "Name"],
-                  ["trophies", "Trophies"],
-                  ["power", "Power level"],
+                  ["name", t("Name")],
+                  ["trophies", t("Trophies")],
+                  ["power", t("Power level")],
                 ]}
                 onChange={setSort}
               />
@@ -175,8 +178,8 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
             <Button
               size="icon-sm"
               variant="outline"
-              title={descending ? "Sort ascending" : "Sort descending"}
-              aria-label={descending ? "Sort ascending" : "Sort descending"}
+              title={descending ? t("Sort ascending") : t("Sort descending")}
+              aria-label={descending ? t("Sort ascending") : t("Sort descending")}
               onClick={() => setDescending(!descending)}
             >
               {descending ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
@@ -184,7 +187,7 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
           </div>
           {!!stats.size && (
             <label className="tools">
-              <Checkbox checked={owned} onCheckedChange={setOwned} /> Owned only
+              <Checkbox checked={owned} onCheckedChange={setOwned} /> {t("Owned only")}
             </label>
           )}
         </div>
@@ -195,7 +198,7 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
           data-overflow-start={edges.start}
           data-overflow-end={edges.end}
           role="region"
-          aria-label="Brawler catalog"
+          aria-label={t("Brawler catalog")}
         >
           <Catalog shown={shown} selected={editingKey ?? selected?.key}
             choose={choose} stats={stats} positions={positions} />
@@ -212,11 +215,11 @@ export function BrawlerPicker({ add, rows, editing, readOnly, setEditing, stats,
                   searchField.current?.focus();
                 }}
               >
-                Clear filters
+                {t("Clear filters")}
               </Button>
             }
           >
-            No brawlers found.
+            {t("No brawlers found.")}
           </PanelState>
         )}
       </section>
@@ -232,13 +235,13 @@ function BrawlerSelection({ selected, rows, add, record, readOnly, selection, ed
   const queuedIndex = rows.findIndex(row => rosterKey(row.brawler ?? "") === selected.key);
   const queued = rows[queuedIndex];
   return (
-    <section ref={selection} className="brawler-selection overflow-fade" aria-label="Selected brawler"
+    <section ref={selection} className="brawler-selection overflow-fade" aria-label={t("Selected brawler")}
       data-overflow-start={edges.start} data-overflow-end={edges.end}>
       <div className="selection-title">
         {selected.icon && <img src={"brawlers/" + selected.icon} alt="" />}
         <div>
-          <h2>{selected.name}</h2>
-          {record && <small>{record.trophies.toLocaleString("en-US")} trophies</small>}
+          <h2>{selected.label}</h2>
+          {record && <small>{t("{count} trophies", { count: record.trophies })}</small>}
         </div>
       </div>
       {readOnly
@@ -253,13 +256,13 @@ function ProfileLimits({ queued, position, count }) {
     <dl className="profile-limits">
       {queued ? (
         <>
-          <div><dt>Profile position</dt><dd>{position} of {count}</dd></div>
-          {queued.trophies > 0 && <div><dt>Trophy target</dt><dd>{queued.trophies.toLocaleString("en-US")}</dd></div>}
-          {queued.matches > 0 && <div><dt>Match target</dt><dd>{queued.matches}</dd></div>}
-          {queued.wins > 0 && <div><dt>Win target</dt><dd>{queued.wins}</dd></div>}
-          {!hasQueueTarget(queued) && <div><dt>Target</dt><dd>No limit</dd></div>}
+          <div><dt>{t("Profile position")}</dt><dd>{t("{position} of {total}", { position, total: count })}</dd></div>
+          {queued.trophies > 0 && <div><dt>{t("Trophy target")}</dt><dd>{formatNumber(queued.trophies)}</dd></div>}
+          {queued.matches > 0 && <div><dt>{t("Match target")}</dt><dd>{formatNumber(queued.matches)}</dd></div>}
+          {queued.wins > 0 && <div><dt>{t("Win target")}</dt><dd>{formatNumber(queued.wins)}</dd></div>}
+          {!hasQueueTarget(queued) && <div><dt>{t("Target")}</dt><dd>{t("No limit")}</dd></div>}
         </>
-      ) : <div><dt>Profile</dt><dd>Not queued</dd></div>}
+      ) : <div><dt>{t("Profile")}</dt><dd>{t("Not queued")}</dd></div>}
     </dl>
   );
 }
@@ -278,15 +281,15 @@ function QueueTargets({ selected, rows, queuedIndex, queued, add }) {
   );
   return (
     <>
-      <div className="fields" role="group" aria-label="Queue targets">
+      <div className="fields" role="group" aria-label={t("Queue targets")}>
         {[
-          ["matches", "Matches"],
-          ["wins", "Wins"],
-          ["trophies", "Trophies"],
-        ].map(([key, label]) => (
+          ["matches", t("Matches"), t("Target matches")],
+          ["wins", t("Wins"), t("Target wins")],
+          ["trophies", t("Trophies"), t("Target trophies")],
+        ].map(([key, label, ariaLabel]) => (
           <NumberSetting
             key={key}
-            ariaLabel={"Target " + key}
+            ariaLabel={ariaLabel}
             label={label}
             value={draft[key]}
             onChange={(value) =>
@@ -296,11 +299,11 @@ function QueueTargets({ selected, rows, queuedIndex, queued, add }) {
         ))}
       </div>
       {!targetRequired && <p className="hint">
-        {hasQueueTarget(draft) ? "The first target reached advances the queue. Zero disables a target."
-          : "No target set. Play until you stop the session."}
+        {hasQueueTarget(draft) ? t("The first target reached advances the queue. Zero disables a target.")
+          : t("No target set. Play until you stop the session.")}
       </p>}
       {targetRequired && <p className="field-error" role="status">
-        Set a target here. Only the last queue entry can run without one.
+        {t("Set a target here. Only the last queue entry can run without one.")}
       </p>}
       <Button
         disabled={targetRequired}
@@ -313,7 +316,7 @@ function QueueTargets({ selected, rows, queuedIndex, queued, add }) {
           setTargets({});
         }}
       >
-        {queued ? "Update queue entry" : "Add to queue"}
+        {queued ? t("Update queue entry") : t("Add to queue")}
       </Button>
     </>
   );

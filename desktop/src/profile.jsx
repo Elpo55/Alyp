@@ -23,6 +23,7 @@ import { Checkbox } from "../ui/Checkbox";
 import { Disclosure } from "./disclosure";
 import { NumberSetting } from "./number-setting";
 import { hasQueueTarget, playerTag, queueMoveLimit, rosterKey, validTag } from "../roster.cjs";
+import { msg, t } from "./i18n";
 
 const trioShowdown = "trio_showdown";
 const defaultAbilities = ["super", "gadget", "hypercharge"];
@@ -41,35 +42,37 @@ function isDefaultEntry(row) {
     return Object.hasOwn(defaultEntry, key) && value === defaultEntry[key];
   });
 }
+// Labels are translated where displayed.
 export const gameModes = [
-  ["auto", "Automatic"],
-  ["brawl_ball", "Brawl Ball"],
-  ["solo_showdown", "Solo Showdown"],
-  ["duo_showdown", "Duo Showdown"],
-  [trioShowdown, "Trio Showdown"],
+  ["auto", msg("Automatic")],
+  ["brawl_ball", msg("Brawl Ball")],
+  ["solo_showdown", msg("Solo Showdown")],
+  ["duo_showdown", msg("Duo Showdown")],
+  [trioShowdown, msg("Trio Showdown")],
 ];
 export const customActions = [
-  ["objectives", "Collect objectives"],
-  ["opponents", "Approach opponents"],
-  ["allies", "Follow allies"],
-  ["explore", "Explore"],
-  ["hold", "Hold position"],
+  ["objectives", msg("Collect objectives")],
+  ["opponents", msg("Approach opponents")],
+  ["allies", msg("Follow allies")],
+  ["explore", msg("Explore")],
+  ["hold", msg("Hold position")],
 ];
+const abilityLabels = { super: msg("Super"), gadget: msg("Gadget"), hypercharge: msg("Hypercharge") };
 
 export function readProfile(profile) {
   try {
     const doc = parse(profile);
     const tag = playerTag(doc.player_tag);
     if (doc.player_tag !== undefined && (typeof doc.player_tag !== "string" || (tag && !validTag(tag)))) {
-      throw new Error("Enter a valid player tag for this profile.");
+      throw new Error(t("Enter a valid player tag for this profile."));
     }
-    for (const [field, label] of [["trophy_region", "Trophy counter region"], ["viewport", "Game area"]]) {
+    for (const [field, label] of [["trophy_region", t("Trophy counter region")], ["viewport", t("Game area")]]) {
       const bounds = doc[field];
       if (bounds === undefined) continue;
       if (!Array.isArray(bounds) || bounds.length !== 4
         || !bounds.every(value => Number.isFinite(value) && value >= 0 && value <= 1)
         || bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) {
-        throw new Error(`${label} needs [left, top, right, bottom] coordinates from 0 to 1 with positive width and height.`);
+        throw new Error(t("{field} needs [left, top, right, bottom] coordinates from 0 to 1 with positive width and height.", { field: label }));
       }
     }
 
@@ -80,7 +83,7 @@ export function readProfile(profile) {
           (row) => !row || typeof row !== "object" || Array.isArray(row),
         ))
     ) {
-      throw new Error("Each brawler needs its own [[queue]] table.");
+      throw new Error(t("Each brawler needs its own [[queue]] table."));
     }
 
     const queue = doc.queue ?? [{}];
@@ -89,12 +92,12 @@ export function readProfile(profile) {
       Object.entries(library).some(([name, code]) => !name.trim() || Array.from(name).length > 80 ||
         ["__proto__", "prototype", "constructor"].includes(name) || typeof code !== "string" ||
         !code.trim() || new TextEncoder().encode(code).length > 65536)) {
-      throw new Error("Invalid Pyla playstyle library.");
+      throw new Error(t("Invalid Pyla playstyle library."));
     }
     for (const { style } of queue) {
       if (style === undefined || ["balanced", "support", "survive", "custom"].includes(style)) continue;
       if (typeof style !== "string" || !style.startsWith("pyla:") || !Object.hasOwn(library, style.slice(5))) {
-        throw new Error("The queue references an unknown playstyle.");
+        throw new Error(t("The queue references an unknown playstyle."));
       }
     }
     if (doc.default_playstyle !== undefined || doc.brawler_playstyles !== undefined) {
@@ -102,14 +105,14 @@ export function readProfile(profile) {
       const allowed = new Set(styleOptions(library).map(([key]) => key));
       if (!allowed.has(doc.default_playstyle ?? "balanced") || typeof rules !== "object" || Array.isArray(rules)
           || Object.entries(rules).some(([name, value]) => !name || rosterKey(name) !== name || !allowed.has(value))) {
-        throw new Error("Invalid default or brawler playstyle.");
+        throw new Error(t("Invalid default or brawler playstyle."));
       }
     }
     const migrated = queue.some((row) => Object.hasOwn(row, trioShowdown));
     if (migrated) {
       const flags = queue.map((row) => row[trioShowdown] ?? false);
       if (flags.some((flag) => typeof flag !== "boolean")) {
-        throw new Error("Trio Showdown scoring must be a boolean.");
+        throw new Error(t("Trio Showdown scoring must be a boolean."));
       }
       if (doc.game_mode === undefined && flags.every(Boolean)) {
         doc.game_mode = trioShowdown;
@@ -117,20 +120,20 @@ export function readProfile(profile) {
       for (const row of queue) delete row[trioShowdown];
     }
     if (doc.game_mode !== undefined && !gameModes.some(([value]) => value === doc.game_mode)) {
-      throw new Error("Unknown game mode.");
+      throw new Error(t("Unknown game mode."));
     }
     if (doc.custom_priorities !== undefined && (
       !Array.isArray(doc.custom_priorities) || doc.custom_priorities.length !== customActions.length ||
       !customActions.every(([value]) => doc.custom_priorities.includes(value))
     )) {
-      throw new Error("Custom playstyle priorities must contain each action once.");
+      throw new Error(t("Custom playstyle priorities must contain each action once."));
     }
     if (
       queue.some(
         (row) => row.brawler !== undefined && typeof row.brawler !== "string",
       )
     ) {
-      throw new Error("Brawler names must be text.");
+      throw new Error(t("Brawler names must be text."));
     }
     if (
       queue.some(
@@ -139,14 +142,14 @@ export function readProfile(profile) {
           typeof row.manual_selection !== "boolean",
       )
     ) {
-      throw new Error("Manual selection must be true or false.");
+      throw new Error(t("Manual selection must be true or false."));
     }
     for (const [index, entry] of queue.entries()) {
       for (const field of ["matches", "wins", "trophies"]) {
         const value = entry[field];
         if (value !== undefined && (!Number.isInteger(value) || value < 0))
           throw new Error(
-            `Queue entry ${index + 1}: ${field} must be a nonnegative whole number.`,
+            t("Queue entry {position}: {field} must be a nonnegative whole number.", { position: index + 1, field }),
           );
       }
     }
@@ -159,12 +162,12 @@ export function readProfile(profile) {
     );
 
     const issue = !queue.length
-      ? "Add a brawler before starting."
+      ? t("Add a brawler before starting.")
       : missingName !== -1
-        ? `Name the brawler for manual selection in queue entry ${missingName + 1}.`
+        ? t("Name the brawler for manual selection in queue entry {position}.", { position: missingName + 1 })
         : unlimited === -1
           ? null
-          : `Set a match, win or trophy target for queue entry ${unlimited + 1}.`;
+          : t("Set a match, win or trophy target for queue entry {position}.", { position: unlimited + 1 });
 
     const issueIndex =
       missingName >= 0 ? missingName : unlimited >= 0 ? unlimited : null;
@@ -243,24 +246,24 @@ export function Profile({
   return (
     <section className="page brawlers-page">
       <header className="tools spread profile-heading">
-        <h1>Brawlers</h1>
+        <h1>{t("Brawlers")}</h1>
         <div className="tools">
           <span className="muted brawler-profile-name">{name}</span>
-          {saved && <span className="hint" role="status">Saved</span>}
+          {saved && <span className="hint" role="status">{t("Saved")}</span>}
           <Button variant="outline" onClick={open} disabled={busy || active}>
-            <FolderOpen /> Open
+            <FolderOpen /> {t("Open")}
           </Button>
           <Button variant="outline" onClick={exportProfile} disabled={busy || !!issue || !!error}>
-            Export profile…
+            {t("Export profile…")}
           </Button>
           <Button onClick={save} disabled={busy}>
-            <Save /> Save
+            <Save /> {t("Save")}
           </Button>
         </div>
       </header>
 
-      <div className="switcher" role="group" aria-label="Profile view">
-        {["Brawler queue", "TOML source"].map((label, index) => (
+      <div className="switcher" role="group" aria-label={t("Profile view")}>
+        {[t("Brawler queue"), t("TOML source")].map((label, index) => (
           <Button
             key={label}
             variant={raw === !!index ? "secondary" : "ghost-muted"}
@@ -274,10 +277,10 @@ export function Profile({
           <Button
             variant="ghost-muted"
             disabled={active || busy || !canAddUnlimited}
-            title="Add a blank entry for the current in-game brawler"
+            title={t("Add a blank entry for the current in-game brawler")}
             onClick={() => add({ matches: 0 })}
           >
-            <Plus /> Add brawler
+            <Plus /> {t("Add brawler")}
           </Button>
         )}
       </div>
@@ -293,7 +296,7 @@ export function Profile({
             ref={source}
             className="code"
             spellCheck={false}
-            aria-label="TOML source"
+            aria-label={t("TOML source")}
             aria-invalid={Boolean(error || issue) || undefined}
             aria-describedby={error || issue ? profileFeedback : undefined}
             value={profile}
@@ -302,11 +305,11 @@ export function Profile({
           />
         </>
       ) : error ? (
-        <p role="alert">Fix the profile in TOML source. {error}</p>
+        <p role="alert">{t("Fix the profile in TOML source. {error}", { error })}</p>
       ) : (
         <div className="catalog-workspace">
           {(issue || !canAddUnlimited) && (
-            <p className="hint">{issue || "Only the last entry can run without a target."}</p>
+            <p className="hint">{issue || t("Only the last entry can run without a target.")}</p>
           )}
           <BrawlerPicker
             add={add}
@@ -368,7 +371,7 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
       data-overflow-start={edges.start}
       data-overflow-end={edges.end}
       role="region"
-      aria-label="Queue entry editor"
+      aria-label={t("Queue entry editor")}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing ||
             !event.currentTarget.contains(event.target) || event.target.closest('[aria-expanded="true"][role="combobox"]')) return;
@@ -378,12 +381,12 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
       tabIndex={-1}
     >
       <div className="tools spread">
-        <h2>Edit entry {editing + 1}</h2>
+        <h2>{t("Edit entry {position}", { position: editing + 1 })}</h2>
         <Button
           size="icon-sm"
           variant="ghost-muted"
-          title="Close editor (Esc)"
-          aria-label="Close editor"
+          title={t("Close editor (Esc)")}
+          aria-label={t("Close editor")}
           aria-keyshortcuts="Escape"
           onClick={finishEditing}
         >
@@ -392,8 +395,8 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
       </div>
       <div className="tools editor-name">
         <input
-          placeholder="Current brawler"
-          aria-label="Brawler"
+          placeholder={t("Current brawler")}
+          aria-label={t("Brawler")}
           value={selected.brawler ?? ""}
           onChange={(e) => field("brawler", e.target.value)}
         />
@@ -401,7 +404,7 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Move up"
+          aria-label={t("Move up")}
           disabled={editing === 0 || editing >= moveLimit}
           onClick={() => shiftEntry(-1)}
         >
@@ -411,7 +414,7 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Move down"
+          aria-label={t("Move down")}
           disabled={editing + 1 >= moveLimit}
           onClick={() => shiftEntry(1)}
         >
@@ -421,7 +424,7 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Remove"
+          aria-label={t("Remove")}
           onClick={() => remove(editing)}
         >
           <Trash2 />
@@ -430,9 +433,9 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
 
       <div className="fields editor-targets">
         {[
-          ["matches", "Matches"],
-          ["wins", "Wins"],
-          ["trophies", "Target trophies"],
+          ["matches", t("Matches")],
+          ["wins", t("Wins")],
+          ["trophies", t("Target trophies")],
         ].map(([key, label]) => (
           <NumberSetting
             key={key}
@@ -445,33 +448,33 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
       </div>
       <div className="fields editor-options">
         {selected.brawler?.trim() && <label>
-          Brawler playstyle
+          {t("Brawler playstyle")}
           <Dropdown
-            label="Brawler playstyle"
+            label={t("Brawler playstyle")}
             value={assignedStyle(rules.overrides, selected.brawler) ?? ""}
             disabled={disabled}
             onChange={value => setProfile(stringify(assignStyle(doc, selected.brawler, value)))}
-            options={[["", `Default (${styleName(rules.base)})`], ...styleOptions(doc.pyla_styles)]}
+            options={[["", t("Default ({playstyle})", { playstyle: styleName(rules.base) })], ...styleOptions(doc.pyla_styles)]}
           />
         </label>}
         <label>
-          Brawler selection
+          {t("Brawler selection")}
           <Dropdown
-            label="Brawler selection"
+            label={t("Brawler selection")}
             value={selected.manual_selection ? "manual" : "automatic"}
             disabled={!selected.brawler?.trim()}
             onChange={(value) =>
               field("manual_selection", value === "manual")
             }
             options={[
-              ["automatic", "Automatic"],
-              ["manual", "Confirm in lobby"],
+              ["automatic", t("Automatic")],
+              ["manual", t("Confirm in lobby")],
             ]}
           />
         </label>
       </div>
 
-      <Disclosure title="Combat settings">
+      <Disclosure title={t("Combat settings")}>
         <Button
           variant="ghost-muted"
           size="sm"
@@ -486,11 +489,11 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
             )
           }
         >
-          Use brawler defaults
+          {t("Use brawler defaults")}
         </Button>
         <NumberSetting
           className="hold-field"
-          label="Attack hold time (s)"
+          label={t("Attack hold time (s)")}
           max={8}
           step="any"
           value={selected.hold_seconds ?? 0}
@@ -498,17 +501,16 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
         />
         {selected.hold_seconds > 0 && (
           <p className="hint">
-            Charged attacks need multitouch input. Losing the target or
-            pausing cancels the charge.
+            {t("Charged attacks need multitouch input. Losing the target or pausing cancels the charge.")}
           </p>
         )}
 
         <div className="fields">
           {[
-            ["reach", "Attack range", 0.05, 2],
-            ["retreat_range", "Retreat range", 0, 2],
-            ["super_reach", "Super range", 0.05, 2],
-            ["projectile_speed", "Projectile speed", 0],
+            ["reach", t("Attack range"), 0.05, 2],
+            ["retreat_range", t("Retreat range"), 0, 2],
+            ["super_reach", t("Super range"), 0.05, 2],
+            ["projectile_speed", t("Projectile speed"), 0],
           ].map(([key, label, min, max]) => (
             <NumberSetting
               key={key}
@@ -523,33 +525,32 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
         </div>
 
         <p className="hint">
-          Range uses screen heights. Speed uses screen heights per
-          second. Zero speed disables aim prediction.
+          {t("Range uses screen heights. Speed uses screen heights per second. Zero speed disables aim prediction.")}
         </p>
 
         <div className="toggles">
           <label>
             <Checkbox
-              aria-label="Attack ignores walls"
+              aria-label={t("Attack ignores walls")}
               checked={selected.lob === true}
               onCheckedChange={(checked) => field("lob", checked)}
             />
-            Attack ignores walls
+            {t("Attack ignores walls")}
           </label>
 
           <label>
             <Checkbox
-              aria-label="Super ignores walls"
+              aria-label={t("Super ignores walls")}
               checked={selected.super_lob === true}
               onCheckedChange={(checked) => field("super_lob", checked)}
             />
-            Super ignores walls
+            {t("Super ignores walls")}
           </label>
 
           {defaultAbilities.map((ability) => (
             <label key={ability}>
               <Checkbox
-                aria-label={ability}
+                aria-label={t(abilityLabels[ability])}
                 checked={enabledAbilities.includes(ability)}
                 onCheckedChange={(checked) =>
                   field(
@@ -560,7 +561,7 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
                   )
                 }
               />
-              {ability[0].toUpperCase() + ability.slice(1)}
+              {t(abilityLabels[ability])}
             </label>
           ))}
         </div>

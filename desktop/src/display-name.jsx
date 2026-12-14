@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "../ui/Button";
 import { errorMessage } from "./error-message";
+import { msg, t } from "./i18n";
 
 const greetings = [
-  [5, "Hey"],
-  [12, "Good morning"],
-  [18, "Good afternoon"],
-  [24, "Good evening"],
+  [5, msg("Hey, {name}")],
+  [12, msg("Good morning, {name}")],
+  [18, msg("Good afternoon, {name}")],
+  [24, msg("Good evening, {name}")],
 ];
 
 function greetingAt(time) {
@@ -34,7 +35,7 @@ export function DashboardGreeting({ name }) {
       window.removeEventListener("focus", update);
     };
   }, []);
-  return <h1>{name ? `${greeting}, ${name}` : "Hey"}</h1>;
+  return <h1>{name ? t(greeting, { name }) : t("Hey")}</h1>;
 }
 
 export function DisplayNameForm({ name, onSave, welcome = false }) {
@@ -58,14 +59,14 @@ export function DisplayNameForm({ name, onSave, welcome = false }) {
   return (
     <form className="display-name-form" onSubmit={submit}>
       <label htmlFor="display-name">
-        {welcome ? "Your name" : "Display name"}
+        {welcome ? t("Your name") : t("Display name")}
       </label>
       <input
         id="display-name"
         autoComplete="given-name"
         autoFocus={welcome}
         maxLength={48}
-        placeholder="e.g. Alex"
+        placeholder={t("e.g. Alex")}
         required
         readOnly={busy}
         aria-describedby={error ? "display-name-error" : undefined}
@@ -77,7 +78,7 @@ export function DisplayNameForm({ name, onSave, welcome = false }) {
       />
       {error && <p id="display-name-error" role="alert">{error}</p>}
       <Button type="submit" disabled={!changed || busy}>
-        {welcome ? "Continue" : "Save name"}
+        {welcome ? t("Continue") : t("Save name")}
         {welcome && <ArrowRight aria-hidden="true" />}
       </Button>
     </form>
@@ -93,7 +94,7 @@ export function Welcome({ onSave }) {
       </header>
       <div className="welcome-layout">
         <main className="welcome-panel">
-          <h1>Welcome to Alyp</h1>
+          <h1>{t("Welcome to Alyp")}</h1>
           <DisplayNameForm name="" onSave={onSave} welcome />
         </main>
       </div>

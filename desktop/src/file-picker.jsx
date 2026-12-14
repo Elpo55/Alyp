@@ -14,21 +14,33 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { PanelState } from "./panel-state";
 import { errorMessage } from "./error-message";
+import { msg, t } from "./i18n";
 
 const host = window.alyp.request;
 const rowHeight = 34;
 const errorText = (error) => {
   const message = errorMessage(error);
   const messages = {
-    ENOENT: "This path could not be found.",
-    ENOTDIR: "This path is not a folder.",
-    EACCES: "You do not have access to this location.",
-    EPERM: "You do not have permission to use this location.",
-    EEXIST: "A file or folder with this name already exists.",
-    ENAMETOOLONG: "This path is too long.",
+    ENOENT: msg("This path could not be found."),
+    ENOTDIR: msg("This path is not a folder."),
+    EACCES: msg("You do not have access to this location."),
+    EPERM: msg("You do not have permission to use this location."),
+    EEXIST: msg("A file or folder with this name already exists."),
+    ENAMETOOLONG: msg("This path is too long."),
   };
-  return messages[message.split(":")[0]] || message;
+  const known = messages[message.split(":")[0]];
+  return known ? t(known) : message;
 };
+// Dialog titles, file types and folder names arrive in English from the host (picker.rs, window.rs).
+const hostText = new Set([
+  msg("Load queue"), msg("Open profile"), msg("Open screenshot"), msg("Export profile"),
+  msg("Export JPEG"), msg("Import playstyle"), msg("Import Pyla history"),
+  msg("Export match history"), msg("Export session logs"),
+  msg("Pyla playstyle"), msg("Alyp profile or Pyla queue"), msg("TOML profile"), msg("Screenshot"),
+  msg("JPEG image"), msg("CSV file"), msg("JSON file"),
+  msg("Home"), msg("Desktop"), msg("Documents"), msg("Downloads"),
+]);
+const fromHost = text => hostText.has(text) ? t(text) : text;
 const Context = createContext(null);
 const selections = new Set([
   "loadQueue",
@@ -291,12 +303,12 @@ function FilePicker({ options, close }) {
   }
   return (
     <Dialog
-      title={options.title}
+      title={fromHost(options.title)}
       onClose={() => close(null)}
       initialFocus={filename}
     >
       <div className="file-browser">
-        <nav className="file-locations" aria-label="File locations">
+        <nav className="file-locations" aria-label={t("File locations")}>
           {options.locations.map((location) => (
             <Button
               variant="ghost"
@@ -305,7 +317,7 @@ function FilePicker({ options, close }) {
               onClick={() => browse(location.path)}
             >
               <Folder />
-              {location.name}
+              {fromHost(location.name)}
             </Button>
           ))}
         </nav>
@@ -321,27 +333,27 @@ function FilePicker({ options, close }) {
               type="button"
               variant="ghost"
               size="icon"
-              aria-label="Parent folder"
+              aria-label={t("Parent folder")}
               disabled={busy || !listing?.parent}
               onClick={() => browse(listing.parent)}
             >
               <ArrowUp />
             </Button>
             <input
-              aria-label="Folder path"
+              aria-label={t("Folder path")}
               disabled={busy}
               value={address}
               onChange={(event) => setAddress(event.target.value)}
             />
             <Button type="submit" variant="outline" disabled={busy}>
-              Go
+              {t("Go")}
             </Button>
             <Button
               type="button"
               variant="ghost"
               size="icon"
               ref={newFolderButton}
-              aria-label="New folder"
+              aria-label={t("New folder")}
               aria-expanded={creating}
               disabled={busy || !listing}
               onClick={() => setCreating(!creating)}
@@ -353,9 +365,9 @@ function FilePicker({ options, close }) {
             <Search />
             <input
               type="search"
-              aria-label="Search files"
+              aria-label={t("Search files")}
               disabled={busy}
-              placeholder="Search this folder"
+              placeholder={t("Search this folder")}
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -375,21 +387,21 @@ function FilePicker({ options, close }) {
               }}>
               <input
                 autoFocus
-                aria-label="New folder name"
+                aria-label={t("New folder name")}
                 disabled={busy}
                 required
                 value={folderName}
                 onChange={(event) => setFolderName(event.target.value)}
               />
               <Button type="submit" variant="outline" disabled={busy}>
-                Create folder
+                {t("Create folder")}
               </Button>
             </form>
           )}
           <div
             className="file-list"
             role="listbox"
-            aria-label="Files"
+            aria-label={t("Files")}
             aria-busy={busy}
             tabIndex={0}
             aria-activedescendant={
@@ -400,7 +412,7 @@ function FilePicker({ options, close }) {
             ref={setViewport}
           >
             {busy && !listing && (
-              <PanelState loading>Loading files…</PanelState>
+              <PanelState loading>{t("Loading files…")}</PanelState>
             )}
             {rows.length > 0 && (
               <div
@@ -432,7 +444,7 @@ function FilePicker({ options, close }) {
                     >
                       {row.directory ? <Folder /> : <File />}
                       <span title={row.name}>{row.name}</span>
-                      {row.directory && <small className="sr-only">Folder</small>}
+                      {row.directory && <small className="sr-only">{t("Folder")}</small>}
                     </div>
                   );
                 })}
@@ -441,8 +453,8 @@ function FilePicker({ options, close }) {
             {!busy && !rows.length && (
               <PanelState>
                 {search
-                  ? "No matching files."
-                  : "No matching files in this folder."}
+                  ? t("No matching files.")
+                  : t("No matching files in this folder.")}
               </PanelState>
             )}
           </div>
@@ -457,10 +469,10 @@ function FilePicker({ options, close }) {
         }}
       >
         <label>
-          File name
+          {t("File name")}
           <input
             ref={filename}
-            aria-label="File name"
+            aria-label={t("File name")}
             disabled={busy}
             onFocus={(event) => event.target.select()}
             value={name}
@@ -472,17 +484,17 @@ function FilePicker({ options, close }) {
           />
         </label>
         <p className="hint">
-          {options.description}
+          {fromHost(options.description)}
           {" ("}
           {options.extensions.map((extension) => "." + extension).join(", ")})
         </p>
         {error && <p role="alert">{error}</p>}
         {replacement && (
-          <p role="alert">This file already exists. Replace it?</p>
+          <p role="alert">{t("This file already exists. Replace it?")}</p>
         )}
         <div className="tools file-actions">
           <Button type="button" variant="ghost" onClick={() => close(null)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             type="submit"
@@ -490,12 +502,12 @@ function FilePicker({ options, close }) {
             variant={replacement ? "destructive" : "default"}
           >
             {replacement
-              ? "Replace file"
+              ? t("Replace file")
               : rows[selectedIndex]?.directory
-                ? "Open folder"
+                ? t("Open folder")
                 : options.mode === "save"
-                  ? "Save"
-                  : "Open"}
+                  ? t("Save")
+                  : t("Open")}
           </Button>
         </div>
       </form>

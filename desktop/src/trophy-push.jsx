@@ -6,6 +6,7 @@ import { Dropdown } from "./dropdown";
 import { errorMessage as message } from "./error-message";
 import { brawlersByKey } from "./brawler-catalog";
 import { playerTag, rosterKey, validGoal, validTag } from "../roster.cjs";
+import { brawlerName, compare, dateFormat, formatNumber, t, tx } from "./i18n";
 
 export function TrophyPush({
   request,
@@ -83,7 +84,7 @@ export function TrophyPush({
     };
   }, [account, operation, ready, request, snapshot]);
   const target = Number(goal);
-  const targetLabel = `${target.toLocaleString("en-US")} ${target === 1 ? "trophy" : "trophies"}`;
+  const targetLabel = t("{count} trophies", { count: target });
   const preview =
     snapshot && snapshot.tag === account && validGoal(target) ? snapshot : null;
   const entries = useMemo(
@@ -97,7 +98,7 @@ export function TrophyPush({
                   ? 0
                   : order === "highest"
                     ? b.trophies - a.trophies
-                    : a.trophies - b.trophies) || a.name.localeCompare(b.name),
+                    : a.trophies - b.trophies) || compare(brawlerName(a.name), brawlerName(b.name)),
             )
         : [],
     [preview, target, order],
@@ -138,12 +139,12 @@ export function TrophyPush({
     if (busy) return;
     const form = event.currentTarget;
     if (!validTag(account)) {
-      setError("Enter the player tag from your Brawl Stars profile.");
+      setError(t("Enter the player tag from your Brawl Stars profile."));
       form.elements.tag.focus();
       return;
     }
     if (!rosterOnly && !validGoal(target)) {
-      setError("Enter a whole number greater than zero for the trophy goal.");
+      setError(t("Enter a whole number greater than zero for the trophy goal."));
       form.elements.goal.focus();
       return;
     }
@@ -194,37 +195,39 @@ export function TrophyPush({
   }
   const undoButton = undoQueue && (
     <Button variant="outline" onClick={undoQueue} disabled={active || busy}>
-      Undo replacement
+      {t("Undo replacement")}
     </Button>
   );
   const player = snapshot?.tag === account ? snapshot : null;
   return (
     <section className={rosterOnly ? "page push-page roster-account-page" : "page push-page"}>
       {rosterOnly ? <header className="tools spread">
-        <h1>Brawl Stars roster</h1><Button variant="outline" onClick={onBack}>Back to playstyles</Button>
-      </header> : <h1>Push all to</h1>}
+        <h1>{t("Brawl Stars roster")}</h1><Button variant="outline" onClick={onBack}>{t("Back to playstyles")}</Button>
+      </header> : <h1>{t("Push all to")}</h1>}
       <form className="push-account" onSubmit={load}>
         <div className="push-account-heading">
           <UserRound size={18} aria-hidden="true" />
-          <h2>{player?.name || "Brawl Stars account"}</h2>
+          <h2>{player?.name || t("Brawl Stars account")}</h2>
           {player && (cached || player.fetchedAt) && (
             <small>
-              {cached ? "Last saved roster" : "Updated"}{" "}
-              {player.fetchedAt && <time dateTime={player.fetchedAt}>
-                {new Date(player.fetchedAt).toLocaleString(undefined, {
-                  month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-                })}
-              </time>}
+              {(() => {
+                const time = player.fetchedAt ? <time dateTime={player.fetchedAt}>
+                  {dateFormat({
+                    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                  }).format(new Date(player.fetchedAt))}
+                </time> : "";
+                return cached ? tx("Last saved roster {time}", { time }) : tx("Updated {time}", { time });
+              })()}
             </small>
           )}
         </div>
         <div className="push-inputs">
           <label>
-            Player tag
+            {t("Player tag")}
             <input
               name="tag"
               autoComplete="off"
-              placeholder="#PLAYER"
+              placeholder={t("#PLAYER")}
               value={tag}
               readOnly={Boolean(fixedTag)}
               required
@@ -241,10 +244,10 @@ export function TrophyPush({
           </label>
           <div className="push-key">
             <div className="push-key-label">
-              <label htmlFor="push-api-key">Brawl Stars API key</label>
+              <label htmlFor="push-api-key">{t("Brawl Stars API key")}</label>
               {hasKey && (
-                <button type="button" disabled={busy} onClick={forgetKey} aria-label="Forget saved key">
-                  {operation === "forget" ? "Forgetting…" : "Forget key"}
+                <button type="button" disabled={busy} onClick={forgetKey} aria-label={t("Forget saved key")}>
+                  {operation === "forget" ? t("Forgetting…") : t("Forget key")}
                 </button>
               )}
             </div>
@@ -253,18 +256,18 @@ export function TrophyPush({
               name="token"
               type="password"
               autoComplete="off"
-              placeholder={hasKey ? "Use saved key" : undefined}
+              placeholder={hasKey ? t("Use saved key") : undefined}
               required={!hasKey}
               disabled={!ready || busy}
             />
           </div>
           {!rosterOnly && <label>
-            Trophy target per brawler
+            {t("Trophy target per brawler")}
             <input
               name="goal"
               type="number"
               min={1}
-              placeholder="e.g. 1000"
+              placeholder={t("e.g. 1000")}
               step={1}
               required
               value={goal}
@@ -278,30 +281,30 @@ export function TrophyPush({
           </label>}
           <Button type="submit" variant={preview ? "outline" : "default"} disabled={!ready || busy}>
             {preview && <RefreshCw aria-hidden="true" />}
-            {operation === "load" ? "Loading roster…" : rosterOnly ? "Load roster" : preview ? "Refresh roster" : "Preview queue"}
+            {operation === "load" ? t("Loading roster…") : rosterOnly ? t("Load roster") : preview ? t("Refresh roster") : t("Preview queue")}
           </Button>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
       </form>
       {!rosterOnly && preview && (
-        <section className="push-preview" aria-label="Queue preview">
+        <section className="push-preview" aria-label={t("Queue preview")}>
           <header className="push-preview-header">
             <div>
-              <h2>Queue preview</h2>
+              <h2>{t("Queue preview")}</h2>
               <p>{entries.length
-                ? `${entries.length} of ${preview.roster.length} owned ${preview.roster.length === 1 ? "brawler" : "brawlers"} below ${targetLabel}.`
-                : `Every owned brawler has reached ${targetLabel}.`}</p>
+                ? t("{shown} of {count} owned brawlers below {target}.", { shown: formatNumber(entries.length), count: preview.roster.length, target: targetLabel })
+                : t("Every owned brawler has reached {target}.", { target: targetLabel })}</p>
             </div>
             {!!entries.length && (
               <div className="tools">
                 <Dropdown
-                  label="Trophy run order"
+                  label={t("Trophy run order")}
                   icon={ArrowDownUp}
                   value={order}
                   options={[
-                    ["highest", "Highest trophies first"],
-                    ["lowest", "Lowest trophies first"],
-                    ["name", "By name"],
+                    ["highest", t("Highest trophies first")],
+                    ["lowest", t("Lowest trophies first")],
+                    ["name", t("By name")],
                   ]}
                   onChange={(next) => {
                     setOrder(next);
@@ -310,7 +313,7 @@ export function TrophyPush({
                 />
                 {!applied && (
                   <Button onClick={apply} disabled={active || busy || !!parsed.error}>
-                    Replace current queue
+                    {t("Replace current queue")}
                   </Button>
                 )}
                 {undoButton}
@@ -319,10 +322,10 @@ export function TrophyPush({
           </header>
           {!!entries.length && (
             <>
-              {parsed.error ? <p role="alert">Fix the profile in Brawlers first.</p>
-                : applied ? <p className="push-status" role="status"><Check size={15} />Queue is up to date.</p>
-                : active && <p role="status">Stop the current session to replace the queue.</p>}
-              <ol className="push-roster" aria-label="Brawlers in run order">
+              {parsed.error ? <p role="alert">{t("Fix the profile in Brawlers first.")}</p>
+                : applied ? <p className="push-status" role="status"><Check size={15} />{t("Queue is up to date.")}</p>
+                : active && <p role="status">{t("Stop the current session to replace the queue.")}</p>}
+              <ol className="push-roster" aria-label={t("Brawlers in run order")}>
                 {entries.map(({ name, trophies }, index) => {
                   const icon = brawlersByKey.get(rosterKey(name))?.icon;
                   return (
@@ -331,9 +334,9 @@ export function TrophyPush({
                       {icon
                         ? <img src={"brawlers/" + icon} width="36" height="36" alt="" loading="lazy" decoding="async" />
                         : <UserRound className="push-no-portrait" size={36} aria-hidden="true" />}
-                      <span className="push-brawler">{name}</span>
-                      <span className="push-score" aria-label={`${trophies} trophies`}>
-                        <Trophy aria-hidden="true" size={13} />{trophies.toLocaleString("en-US")}
+                      <span className="push-brawler">{brawlerName(name)}</span>
+                      <span className="push-score" aria-label={t("{count} trophies", { count: trophies })}>
+                        <Trophy aria-hidden="true" size={13} />{formatNumber(trophies)}
                       </span>
                     </li>
                   );

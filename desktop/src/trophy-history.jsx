@@ -6,20 +6,22 @@ import { PanelState } from "./panel-state";
 import { errorMessage } from "./error-message";
 import { recordedTime } from "./history-time";
 import { matchResult } from "./history-result";
+import { brawlerName, dateFormat, formatNumber, t } from "./i18n";
 
 const emptySeries = [];
 const height = 210;
 const left = 52;
 const top = 26;
 const bottom = height - top;
-const dateLabel = new Intl.DateTimeFormat("en", {
+const dateLabel = { format: stamp => dateFormat({
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
   timeZone: "UTC",
   timeZoneName: "short",
-});
+}).format(stamp) };
+const signed = value => (value > 0 ? "+" : "") + formatNumber(value);
 
 function chartGeometry(points, width) {
   const right = width - 12;
@@ -181,7 +183,7 @@ function TrophyChart({ points, allBrawlers }) {
       className="trophy-chart"
       role="group"
       tabIndex={0}
-      aria-label="Trophy chart. Use the arrow keys to inspect matches."
+      aria-label={t("Trophy chart. Use the arrow keys to inspect matches.")}
       onKeyDown={move}
       onBlur={dismiss}
     >
@@ -200,7 +202,7 @@ function TrophyChart({ points, allBrawlers }) {
               <g key={value}>
                 <line x1={left} x2={right} y1={scaleY(value)} y2={scaleY(value)} />
                 <text x={left - 8} y={scaleY(value)} dy=".35em" textAnchor="end">
-                  {value.toLocaleString("en", { notation: value >= 100000 ? "compact" : "standard" })}
+                  {formatNumber(value, { notation: value >= 100000 ? "compact" : "standard" })}
                 </text>
               </g>
             ))}
@@ -224,12 +226,14 @@ function TrophyChart({ points, allBrawlers }) {
         <output className="chart-tooltip" ref={tooltip} aria-live={pointer.current ? "off" : "polite"}>
           <time dateTime={points[active][0]}>{dateLabel.format(Date.parse(points[active][0]))}</time>
           <strong>
-            {points[active][2].toLocaleString("en")} {allBrawlers && "tracked "}{points[active][2] === 1 ? "trophy" : "trophies"}
+            {allBrawlers
+              ? t("{count} tracked trophies", { count: points[active][2] })
+              : t("{count} trophies", { count: points[active][2] })}
           </strong>
           <span className="chart-match-change">
             <span>{matchResult(points[active][5]).label}</span>
-            <b aria-label={`${points[active][4]} trophies in this match`}>
-              {points[active][4] > 0 ? "+" : ""}{points[active][4]}
+            <b aria-label={t("{count} trophies in this match", { count: points[active][4] })}>
+              {signed(points[active][4])}
             </b>
           </span>
         </output>
@@ -293,23 +297,23 @@ export function TrophyHistory({ request, initialAccount, close }) {
   const pagedChart = hasNewerPage || hasOlderPage;
   const selectedRange = range === "page" && !pagedChart ? "all" : range;
   const ranges = [
-    ...(pagedChart ? [["page", hasNewerPage ? "This page" : "Recent"]] : []),
-    ...[7, 30].filter(days => span > days * 86400000).map(days => [String(days), days + " days"]),
-    ["all", "All"],
+    ...(pagedChart ? [["page", hasNewerPage ? t("This page") : t("Recent")]] : []),
+    ...[7, 30].filter(days => span > days * 86400000).map(days => [String(days), t("{count} days", { count: days })]),
+    ["all", t("All")],
   ];
   const latest = chartPoints.at(-1)?.[2];
   const net = useMemo(() => chartPoints.reduce((total, point) => total + point[4], 0), [chartPoints]);
   const allBrawlers = data?.selected === "";
   const accounts = data ? [...new Set([...data.accounts, data.account])] : [];
   return (
-    <Dialog title="Trophy history" className="trophy-dialog" onClose={close}>
+    <Dialog title={t("Trophy history")} className="trophy-dialog" onClose={close}>
       {(accounts.length > 1 || !!data?.brawlers.length) && (
         <div className="tools trophy-toolbar">
           {accounts.length > 1 && (
             <Dropdown
-              label="Player account"
+              label={t("Player account")}
               value={data.account || "unassigned"}
-              options={accounts.map((tag) => [tag || "unassigned", tag ? "#" + tag : "Unassigned"])}
+              options={accounts.map((tag) => [tag || "unassigned", tag ? "#" + tag : t("Unassigned")])}
               onChange={(tag) => {
                 if (tag === (data.account || "unassigned")) return;
                 setLoading(true);
@@ -320,9 +324,10 @@ export function TrophyHistory({ request, initialAccount, close }) {
             />
           )}
           {!!data.brawlers.length && <Dropdown
-            label="Brawler trophy history"
+            label={t("Brawler trophy history")}
             value={data.selected}
-            options={[["", "All brawlers"], ...data.brawlers]}
+            options={[["", t("All brawlers")], ...data.brawlers.map((option) =>
+              typeof option === "string" ? [option, brawlerName(option)] : [option[0], brawlerName(option[1])])]}
             onChange={(next) => {
               if (next === data.selected) return;
               setLoading(true);
@@ -332,10 +337,10 @@ export function TrophyHistory({ request, initialAccount, close }) {
             }}
           />}
           {!loading && !error && ranges.length > 1 && (
-            <div className="history-views trophy-range" role="group" aria-label="Chart range">
+            <div className="history-views trophy-range" role="group" aria-label={t("Chart range")}>
               {ranges.map(([key, label]) => (
                 <Button key={key} size="sm" variant={selectedRange === key ? "secondary" : "ghost-muted"}
-                  title={key === "7" || key === "30" ? label + " ending at the latest recorded match" : undefined}
+                  title={key === "7" || key === "30" ? t("{range} ending at the latest recorded match", { range: label }) : undefined}
                   aria-pressed={selectedRange === key} onClick={() => setRange(key)}>
                   {label}
                 </Button>
@@ -347,19 +352,19 @@ export function TrophyHistory({ request, initialAccount, close }) {
       <div className="trophy-overview">
         {!loading && !error && latest != null && (
           <div className="trophy-summary">
-            <h3><strong>{latest.toLocaleString("en")}</strong>{" "}
-              <span>{allBrawlers ? "tracked trophies" : hasNewerPage && range === "page" ? "trophies at page end" : "latest trophies"}</span>
+            <h3><strong>{formatNumber(latest)}</strong>{" "}
+              <span>{allBrawlers ? t("tracked trophies") : hasNewerPage && range === "page" ? t("trophies at page end") : t("latest trophies")}</span>
             </h3>
             <dl>
-              <div><dt>Matches shown</dt><dd>{chartPoints.length.toLocaleString("en")}</dd></div>
-              <div><dt>Net from matches</dt><dd>{net > 0 ? "+" : ""}{net.toLocaleString("en")}</dd></div>
+              <div><dt>{t("Matches shown")}</dt><dd>{formatNumber(chartPoints.length)}</dd></div>
+              <div><dt>{t("Net from matches")}</dt><dd>{signed(net)}</dd></div>
             </dl>
-            {allBrawlers && <p>Each brawler counts from its first recorded trophy result.</p>}
+            {allBrawlers && <p>{t("Each brawler counts from its first recorded trophy result.")}</p>}
           </div>
         )}
         <div className="trophy-plot" aria-busy={loading}>
           {loading ? (
-            <PanelState loading>Loading trophy history…</PanelState>
+            <PanelState loading>{t("Loading trophy history…")}</PanelState>
           ) : error ? (
             <PanelState
               error
@@ -368,7 +373,7 @@ export function TrophyHistory({ request, initialAccount, close }) {
                   variant="outline"
                   onClick={() => setAttempt((value) => value + 1)}
                 >
-                  Retry
+                  {t("Retry")}
                 </Button>
               }
             >
@@ -376,26 +381,26 @@ export function TrophyHistory({ request, initialAccount, close }) {
             </PanelState>
           ) : chartPoints.length >= 2 ? (
             <>
-              <h3 className="chart-heading">Trophies by match</h3>
+              <h3 className="chart-heading">{t("Trophies by match")}</h3>
               <TrophyChart key={`${data.account}:${data.selected}:${range}:${range === "page" ? page : 0}`}
                 points={chartPoints} allBrawlers={allBrawlers} />
             </>
           ) : (
-            <PanelState>{chartPoints.length === 1 ? "One match with a trophy result." : "No trophy results recorded."}</PanelState>
+            <PanelState>{chartPoints.length === 1 ? t("One match with a trophy result.") : t("No trophy results recorded.")}</PanelState>
           )}
         </div>
       </div>
       {!loading && !error && !!pagePoints.length && (
         <section className="trophy-matches">
           <div className="tools spread trophy-matches-heading">
-            <h3>Match results</h3>
+            <h3>{t("Match results")}</h3>
             {pagedChart && (
-              <nav className="tools" aria-label="Trophy history pages">
+              <nav className="tools" aria-label={t("Trophy history pages")}>
                 <Button variant="outline" disabled={!hasOlderPage} onClick={() => setPage(page + 1)}>
-                  Older matches
+                  {t("Older matches")}
                 </Button>
                 <Button variant="outline" disabled={!hasNewerPage} onClick={() => setPage(page - 1)}>
-                  Newer matches
+                  {t("Newer matches")}
                 </Button>
               </nav>
             )}
@@ -404,19 +409,19 @@ export function TrophyHistory({ request, initialAccount, close }) {
             <table>
               <thead>
                 <tr>
-                  <th>Match ended</th>
-                  <th>{allBrawlers ? "Tracked trophies" : "Trophies"}</th>
-                  <th>Match change</th>
-                  {allBrawlers && <th>Brawlers tracked</th>}
+                  <th>{t("Match ended")}</th>
+                  <th>{allBrawlers ? t("Tracked trophies") : t("Trophies")}</th>
+                  <th>{t("Match change")}</th>
+                  {allBrawlers && <th>{t("Brawlers tracked")}</th>}
                 </tr>
               </thead>
               <tbody>
                 {pagePoints.toReversed().map(([recorded, , trophies, count, delta], index) => (
                   <tr key={index}>
                     <td>{recordedTime(recorded)}</td>
-                    <td>{trophies}</td>
-                    <td>{delta > 0 ? "+" : ""}{delta}</td>
-                    {allBrawlers && <td>{count}</td>}
+                    <td>{formatNumber(trophies)}</td>
+                    <td>{signed(delta)}</td>
+                    {allBrawlers && <td>{formatNumber(count)}</td>}
                   </tr>
                 ))}
               </tbody>

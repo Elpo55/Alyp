@@ -3,10 +3,11 @@ import { Gamepad2 } from "lucide-react";
 import { brawlersByKey } from "./brawler-catalog";
 import { rosterKey } from "../roster.cjs";
 import { recordedDuration, recordedTime } from "./history-time";
+import { brawlerName, t, tx } from "./i18n";
 
 export function BrawlerHistory({ groups }) {
   return (
-    <ul className="history-brawlers" aria-label="Brawler statistics">
+    <ul className="history-brawlers" aria-label={t("Brawler statistics")}>
       {groups.map((group) => {
         const icon = brawlersByKey.get(rosterKey(group.name || ""))?.icon;
         const decided = group.wins + group.losses;
@@ -14,22 +15,22 @@ export function BrawlerHistory({ groups }) {
         const duration = recordedDuration(group.seconds);
         return (
           <li key={group.name}>
-            <article aria-label={group.name || "Unknown brawler"}>
+            <article aria-label={brawlerName(group.name) || t("Unknown brawler")}>
               <div className="history-brawler-name">
                 {icon ? (
                   <img src={"brawlers/" + icon} alt="" loading="lazy" />
                 ) : (
                   <Gamepad2 aria-hidden="true" />
                 )}
-                <h2>{group.name || "Unknown brawler"}</h2>
+                <h2>{brawlerName(group.name) || t("Unknown brawler")}</h2>
               </div>
               <dl>
                 {[
-                  ["Matches", group.matches],
-                  ["Wins", group.wins],
-                  ["Losses", group.losses],
+                  [t("Matches"), group.matches],
+                  [t("Wins"), group.wins],
+                  [t("Losses"), group.losses],
                   [
-                    "Win rate",
+                    t("Win rate"),
                     decided
                       ? Math.round((100 * group.wins) / decided) + "%"
                       : "—",
@@ -42,18 +43,19 @@ export function BrawlerHistory({ groups }) {
                 ))}
               </dl>
               <div className="history-brawler-meta">
-                {group.draws > 0 && <span>{group.draws} {group.draws === 1 ? "draw" : "draws"}</span>}
-                {unknown > 0 && <span>{unknown} {unknown === 1 ? "unknown result" : "unknown results"}</span>}
-                {duration && <span>{duration} recorded</span>}
+                {group.draws > 0 && <span>{t("{count} draws", { count: group.draws })}</span>}
+                {unknown > 0 && <span>{t("{count} unknown results", { count: unknown })}</span>}
+                {duration && <span>{t("{duration} recorded", { duration })}</span>}
                 <span>
-                  Last played{" "}
-                  {group.ended ? (
-                    <time dateTime={group.ended}>
-                      {recordedTime(group.ended)}
-                    </time>
-                  ) : (
-                    "—"
-                  )}
+                  {tx("Last played {time}", {
+                    time: group.ended ? (
+                      <time dateTime={group.ended}>
+                        {recordedTime(group.ended)}
+                      </time>
+                    ) : (
+                      "—"
+                    ),
+                  })}
                 </span>
               </div>
             </article>

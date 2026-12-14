@@ -1,19 +1,21 @@
+import { msg, t } from "./i18n/index.js";
+
 const outcomes = new Map([
-  ["win", { label: "Win", outcome: "win" }],
-  ["loss", { label: "Loss", outcome: "loss" }],
-  ["draw", { label: "Draw", outcome: "draw" }],
-  ["trio-rank-1", { label: "Rank 1 (win)", outcome: "win" }],
-  ["trio-rank-2", { label: "Rank 2 (win)", outcome: "win" }],
-  ["trio-rank-3", { label: "Rank 3 (draw)", outcome: "draw" }],
-  ["trio-rank-4", { label: "Rank 4 (loss)", outcome: "loss" }],
+  ["win", { label: msg("Win"), outcome: "win" }],
+  ["loss", { label: msg("Loss"), outcome: "loss" }],
+  ["draw", { label: msg("Draw"), outcome: "draw" }],
+  ["trio-rank-1", { label: msg("Rank 1 (win)"), outcome: "win" }],
+  ["trio-rank-2", { label: msg("Rank 2 (win)"), outcome: "win" }],
+  ["trio-rank-3", { label: msg("Rank 3 (draw)"), outcome: "draw" }],
+  ["trio-rank-4", { label: msg("Rank 4 (loss)"), outcome: "loss" }],
 ]);
 
 export function matchResult(value) {
   const known = outcomes.get(value);
-  if (known) return known;
+  if (known) return { ...known, label: t(known.label) };
   const rank = /^rank-(\d{1,2})$/.exec(value);
-  if (rank) return { label: `Rank ${rank[1]}`, outcome: rank[1] === "1" ? "win" : "loss" };
-  return { label: value && value !== "unknown" ? value : "Unknown" };
+  if (rank) return { label: t("Rank {rank}", { rank: rank[1] }), outcome: rank[1] === "1" ? "win" : "loss" };
+  return { label: value && value !== "unknown" ? value : t("Unknown") };
 }
 
 export function trophyChange(trophies, details) {
@@ -24,8 +26,8 @@ export function trophyChange(trophies, details) {
   return {
     label: confirmed ? signed : "≈" + signed,
     description: confirmed
-      ? `${trophies.before} to ${trophies.after} trophies`
-      : `Estimated change: ${signed} trophies`,
+      ? t("{before} to {after} trophies", { before: trophies.before, after: trophies.after })
+      : t("Estimated change: {change} trophies", { change: signed }),
     direction: Math.sign(amount),
   };
 }

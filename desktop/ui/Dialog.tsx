@@ -2,6 +2,7 @@ import { Dialog as Primitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { Button } from "./Button";
+import { t } from "../src/i18n";
 import { DIALOG_BACKDROP_CLASS, DIALOG_POPUP_CLASS } from "./dialog-styles";
 
 export function Dialog({
@@ -42,7 +43,7 @@ export function Dialog({
                 {title}
               </Primitive.Title>
               <Primitive.Close
-                aria-label="Close dialog"
+                aria-label={t("Close dialog")}
                 render={<Button variant="ghost" size="icon" />}
               >
                 <XIcon />

@@ -6,7 +6,7 @@
     });
   const queued = new Set([
     "init", "theme", "saveDisplayName", "remember", "saveProfile", "rememberDevice",
-    "setSidebarDancer", "saveIntegrationSetting", "saveBotToken", "forgetBotToken",
+    "setSidebarDancer", "setLanguage", "saveIntegrationSetting", "saveBotToken", "forgetBotToken",
     "savePushSettings", "forgetPushKey", "closeReady", "discardAndClose",
   ]);
   let saved = Promise.resolve();

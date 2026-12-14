@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "cargo xtask dev",
-    "test": "node --test tests/renderer-logic.cjs"
+    "test": "node --test tests/renderer-logic.cjs tests/translations.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

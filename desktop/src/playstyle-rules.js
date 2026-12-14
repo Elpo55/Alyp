@@ -1,18 +1,22 @@
 import { rosterKey } from "../roster.cjs";
+import { msg, t } from "./i18n/index.js";
 
 const playstyleNames = new Map([
-  ["balanced", "Balanced"],
-  ["support", "Support"],
-  ["survive", "Survival"],
-  ["custom", "Custom"],
+  ["balanced", msg("Balanced")],
+  ["support", msg("Support")],
+  ["survive", msg("Survival")],
+  ["custom", msg("Custom@@playstyle")],
 ]);
 
 export function styleOptions(library) {
-  return [...playstyleNames, ...Object.keys(library ?? {}).map(name => ["pyla:" + name, name])];
+  return [
+    ...[...playstyleNames].map(([key, label]) => [key, t(label)]),
+    ...Object.keys(library ?? {}).map(name => ["pyla:" + name, name]),
+  ];
 }
 
 export function styleName(key) {
-  return playstyleNames.get(key) ?? key.slice(5);
+  return playstyleNames.has(key) ? t(playstyleNames.get(key)) : key.slice(5);
 }
 
 export function assignedStyle(overrides, name) {

@@ -5,19 +5,28 @@ import { Checkbox } from "../ui/Checkbox";
 import { PanelState } from "./panel-state";
 import { Dropdown } from "./dropdown";
 import { errorMessage as message } from "./error-message";
+import { msg, t, tx } from "./i18n";
 
 const alertOptions = [
-  ["goal_alerts", "AlertsEnabled", "Goal alerts by direct message"],
+  ["goal_alerts", "AlertsEnabled", msg("Goal alerts by direct message")],
   [
     "failure_alerts",
     "FailureAlertsEnabled",
-    "Session failure alerts by direct message",
+    msg("Session failure alerts by direct message"),
   ],
 ];
 
 const liveStates = new Set(["Connecting", "Connected", "Reconnecting", "Stopping"]);
-const reportIntervals = [0, 5, 15, 30, 60].map((minutes) => [
-  String(minutes), minutes === 0 ? "Off" : `Every ${minutes} minutes`,
+// Bot states arrive in English from the host; known ones are translated for display.
+const stateLabels = new Map([
+  ["Connecting", msg("Connecting")],
+  ["Connected", msg("Connected")],
+  ["Reconnecting", msg("Reconnecting")],
+  ["Stopping", msg("Stopping")],
+  ["Stopped", msg("Stopped")],
+]);
+const reportIntervals = () => [0, 5, 15, 30, 60].map((minutes) => [
+  String(minutes), minutes === 0 ? t("Off") : t("Every {count} minutes", { count: minutes }),
 ]);
 
 export function Integrations({ chooseDevice, request, serial, profile, minimized }) {
@@ -115,9 +124,9 @@ export function Integrations({ chooseDevice, request, serial, profile, minimized
   return (
     <>
       <p className="hint">
-        {serial ? "Bots use the dashboard queue. " : ""}Keep Alyp open while connected.
+        {serial ? t("Bots use the dashboard queue.") + " " : ""}{t("Keep Alyp open while connected.")}
       </p>
-      {!serial && <Button variant="outline" onClick={chooseDevice}>Select Android device</Button>}
+      {!serial && <Button variant="outline" onClick={chooseDevice}>{t("Select Android device")}</Button>}
       {(error || statusError) && (
         <p role="alert" className="error">
           {error || statusError}
@@ -128,18 +137,18 @@ export function Integrations({ chooseDevice, request, serial, profile, minimized
           <Button variant="outline" onClick={() => {
             setSettingsError("");
             setSettingsAttempt(attempt => attempt + 1);
-          }}>Retry</Button>
+          }}>{t("Retry")}</Button>
         }>
-          Could not load integration settings. {settingsError}
+          {t("Could not load integration settings. {error}", { error: settingsError })}
         </PanelState>
-      ) : !settings && <PanelState loading>Loading integrations…</PanelState>}
+      ) : !settings && <PanelState loading>{t("Loading integrations…")}</PanelState>}
       {settings && (
         <div className="panel-grid">
           {[
             ["discord", "Discord", Bot],
             ["telegram", "Telegram", Send],
           ].map(([id, name, Icon]) => {
-            const state = states?.[id] || (states ? "Stopped" : "Checking status…");
+            const state = states?.[id] || (states ? "Stopped" : t("Checking status…"));
             const running = liveStates.has(state);
             const device = states?.[id + "Device"];
             return (
@@ -153,24 +162,25 @@ export function Integrations({ chooseDevice, request, serial, profile, minimized
                 </h2>
                 <p className="hint">
                   {id === "discord"
-                    ? "Invite the bot to your server with application commands enabled, then use /alyp."
-                    : "Create the bot with BotFather. Send commands in a private chat with it."}
+                    ? t("Invite the bot to your server with application commands enabled, then use /alyp.")
+                    : t("Create the bot with BotFather. Send commands in a private chat with it.")}
                 </p>
                 {running && device && (
                   <p className="hint">
-                    Android device <code>{device}</code>
-                    {serial && device !== serial && `. Reconnect this bot to use ${serial}.`}
+                    {serial && device !== serial
+                      ? tx("Android device {device}. Reconnect this bot to use {serial}.", { device: <code>{device}</code>, serial })
+                      : tx("Android device {device}", { device: <code>{device}</code> })}
                   </p>
                 )}
                 <div className="form-stack">
                   <label>
-                    Bot token
+                    {t("Bot token")}
                     <input
                       name="token"
                       type="password"
                       autoComplete="off"
                       required={!settings[id]?.hasToken}
-                      placeholder={settings[id]?.hasToken ? "Use saved token" : undefined}
+                      placeholder={settings[id]?.hasToken ? t("Use saved token") : undefined}
                       disabled={running || busy}
                     />
                   </label>
@@ -179,19 +189,19 @@ export function Integrations({ chooseDevice, request, serial, profile, minimized
                       {settings.canSaveToken && (
                         <Button type="button" variant="outline" disabled={busy}
                           onClick={event => storeToken(event.currentTarget.form, id, true)}>
-                          Save token on this device
+                          {t("Save token on this device")}
                         </Button>
                       )}
                       {settings[id]?.hasToken && (
                         <Button type="button" variant="ghost" disabled={busy}
                           onClick={event => storeToken(event.currentTarget.form, id, false)}>
-                          Forget saved token
+                          {t("Forget saved token")}
                         </Button>
                       )}
                     </div>
                   )}
                   <label>
-                    Authorized user ID
+                    {t("Authorized user ID")}
                     <input
                       name="owner"
                       defaultValue={settings[id]?.owner ?? ""}
@@ -207,7 +217,7 @@ export function Integrations({ chooseDevice, request, serial, profile, minimized
                   </label>
                   {id === "discord" && (
                     <label>
-                      Server ID
+                      {t("Server ID")}
                       <input
                         name="guild"
                         defaultValue={settings[id]?.guild ?? ""}
@@ -239,15 +249,15 @@ export function Integrations({ chooseDevice, request, serial, profile, minimized
                           remember(id, field, checked === true);
                         }}
                       />
-                      {label}
+                      {t(label)}
                     </label>
                   ))}
                   <label>
-                    Private progress reports with preview
+                    {t("Private progress reports with preview")}
                     <Dropdown
-                      label={`${name} progress reports`}
+                      label={t("{platform} progress reports", { platform: name })}
                       value={String(running ? states[id + "ReportMinutes"] ?? 0 : settings[id]?.report_minutes ?? 0)}
-                      options={reportIntervals}
+                      options={reportIntervals()}
                       disabled={running || busy}
                       onChange={(value) => {
                         const minutes = Number(value);
@@ -266,14 +276,14 @@ export function Integrations({ chooseDevice, request, serial, profile, minimized
                   </p>
                 )}
                 <div className="tools spread">
-                  <span role="status">{state}</span>
+                  <span role="status">{stateLabels.has(state) ? t(stateLabels.get(state)) : state}</span>
                   <Button
                     type="submit"
                     disabled={
                       !states || busy || (!running && !serial) || state === "Stopping"
                     }
                   >
-                    {running ? "Disconnect" : "Connect"}
+                    {running ? t("Disconnect") : t("Connect")}
                   </Button>
                 </div>
               </form>

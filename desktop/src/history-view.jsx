@@ -16,28 +16,30 @@ import { matchResult, trophyChange } from "./history-result";
 import { brawlersByKey } from "./brawler-catalog";
 import { rosterKey } from "../roster.cjs";
 import { gameModes } from "./profile";
+import { brawlerName, formatNumber, t } from "./i18n";
 
-const gameModeNames = new Map(gameModes);
+const gameModeLabels = new Map(gameModes);
+const gameModeNames = { get: mode => gameModeLabels.has(mode) ? t(gameModeLabels.get(mode)) : undefined };
 
 function MatchDetails({ match, onClose, finalFocus }) {
   const { details = {}, trophies } = match;
   const delta = details.trophy_delta;
   const change = trophies?.after == null ? null : trophies.after - trophies.before;
   const facts = [
-    ["Brawler", match.name],
-    ["Ended", recordedTime(match.date)],
-    ["Result", matchResult(match.result).label],
-    ["Trophies before", trophies?.before ?? details.current_trophies],
-    ["Trophies after", trophies ? trophies.after ?? "Unavailable" : null],
-    ["Confirmed trophy change", change > 0 ? `+${change}` : change],
-    ["Estimated trophy change", typeof delta === "number" && delta > 0 ? `+${delta}` : delta],
-    ["Win streak", details.new_winstreak],
-    ["Playstyle", details.playstyle_name],
-    ["Power level", details.power_level === -1 ? null : details.power_level],
-    ["Pyla version", details.pyla_version],
+    [t("Brawler"), brawlerName(match.name)],
+    [t("Ended"), recordedTime(match.date)],
+    [t("Result"), matchResult(match.result).label],
+    [t("Trophies before"), trophies?.before ?? details.current_trophies],
+    [t("Trophies after"), trophies ? trophies.after ?? t("Unavailable") : null],
+    [t("Confirmed trophy change"), change > 0 ? `+${change}` : change],
+    [t("Estimated trophy change"), typeof delta === "number" && delta > 0 ? `+${delta}` : delta],
+    [t("Win streak"), details.new_winstreak],
+    [t("Playstyle"), details.playstyle_name],
+    [t("Power level"), details.power_level === -1 ? null : details.power_level],
+    [t("Pyla version"), details.pyla_version],
   ];
   return (
-    <Dialog title={trophies ? "Match details" : "Pyla match details"} onClose={onClose} finalFocus={finalFocus} className="pyla-match-dialog">
+    <Dialog title={trophies ? t("Match details") : t("Pyla match details")} onClose={onClose} finalFocus={finalFocus} className="pyla-match-dialog">
       <dl className="pyla-match-facts">
         {facts.filter(([, value]) => value != null && value !== "").map(([label, value]) => (
           <div key={label}>
@@ -121,9 +123,9 @@ export function History({ request, busy, exportHistory, importHistory }) {
     if (!result) return;
     const { imported, updated } = result;
     const messages = [];
-    if (imported) messages.push(`Imported ${imported} ${imported === 1 ? "match" : "matches"}.`);
-    if (updated) messages.push(`Updated details for ${updated} ${updated === 1 ? "match" : "matches"}.`);
-    setImportMessage(messages.length ? messages.join(" ") : "No new matches in this file.");
+    if (imported) messages.push(t("Imported {count} matches.", { count: imported }));
+    if (updated) messages.push(t("Updated details for {count} matches.", { count: updated }));
+    setImportMessage(messages.length ? messages.join(" ") : t("No new matches in this file."));
     if (messages.length) reload();
   }
   function clearFilters() {
@@ -159,18 +161,18 @@ export function History({ request, busy, exportHistory, importHistory }) {
   return (
     <section className="page history-page" aria-busy={loading}>
       <header className="tools spread history-heading">
-        <h1>History</h1>
+        <h1>{t("History")}</h1>
         <div className="tools">
           <Button variant="outline" onClick={() => setShowTrophies(true)}>
-            <Trophy aria-hidden="true" /> Trophy history
+            <Trophy aria-hidden="true" /> {t("Trophy history")}
           </Button>
-          <Button variant={emptyHistory ? "default" : "ghost-muted"} disabled={busy} onClick={importMatches} aria-label="Import Pyla history" title="Import Pyla history">
-            <FileInput aria-hidden="true" /><span className="history-file-label">Import Pyla history</span>
+          <Button variant={emptyHistory ? "default" : "ghost-muted"} disabled={busy} onClick={importMatches} aria-label={t("Import Pyla history")} title={t("Import Pyla history")}>
+            <FileInput aria-hidden="true" /><span className="history-file-label">{t("Import Pyla history")}</span>
           </Button>
-          {!emptyHistory && <Button variant="ghost-muted" disabled={busy} onClick={exportHistory} aria-label="Export all matches" title="Export all matches">
-            <Download aria-hidden="true" /><span className="history-file-label">Export all matches</span>
+          {!emptyHistory && <Button variant="ghost-muted" disabled={busy} onClick={exportHistory} aria-label={t("Export all matches")} title={t("Export all matches")}>
+            <Download aria-hidden="true" /><span className="history-file-label">{t("Export all matches")}</span>
           </Button>}
-          <IconButton icon={RefreshCw} label="Refresh" disabled={loading} onClick={reload} />
+          <IconButton icon={RefreshCw} label={t("Refresh")} disabled={loading} onClick={reload} />
         </div>
       </header>
       {importMessage && <p className="hint" role="status">{importMessage}</p>}
@@ -183,11 +185,11 @@ export function History({ request, busy, exportHistory, importHistory }) {
       {!emptyHistory && (
         <>
           <div className="tools spread history-view-controls">
-            <div className="history-views" role="group" aria-label="History view">
+            <div className="history-views" role="group" aria-label={t("History view")}>
               {[
-                ["matches", "Matches"],
-                ["brawlers", "Brawlers"],
-                ["sessions", "Sessions"],
+                ["matches", t("Matches")],
+                ["brawlers", t("Brawlers")],
+                ["sessions", t("Sessions")],
               ].map(([value, label]) => (
                 <Button
                   key={value}
@@ -203,76 +205,76 @@ export function History({ request, busy, exportHistory, importHistory }) {
               <SearchField
                 className="history-search"
                 inputRef={searchField}
-                label="Filter by brawler"
+                label={t("Filter by brawler")}
                 maxLength={80}
                 value={filters.name}
                 onChange={value => filter("name", value)}
               />
               {filters.view === "brawlers" && (
                 <label className="history-sort">
-                  <span className="sr-only">Sort brawlers</span>
+                  <span className="sr-only">{t("Sort brawlers")}</span>
                   <Dropdown
-                    label="Sort brawlers"
+                    label={t("Sort brawlers")}
                     value={filters.sort}
                     onChange={(value) => filter("sort", value)}
                     options={[
-                      ["matches", "Most matches"],
-                      ["recent", "Recently played"],
-                      ["winrate", "Win rate"],
-                      ["name", "Name"],
+                      ["matches", t("Most matches")],
+                      ["recent", t("Recently played")],
+                      ["winrate", t("Win rate")],
+                      ["name", t("Name")],
                     ]}
                   />
                 </label>
               )}
               <Button variant="outline" aria-expanded={showFilters} aria-controls="history-advanced"
                 onClick={() => setShowFilters(value => !value)}>
-                <ListFilter aria-hidden="true" /> Filters{advancedCount > 0 && ` (${advancedCount})`}
+                <ListFilter aria-hidden="true" /> {t("Filters")}{advancedCount > 0 && ` (${advancedCount})`}
               </Button>
             </div>
           </div>
           <div className="history-filters fields" id="history-advanced" hidden={!showFilters}>
             {Boolean(data?.accounts?.length > 1 || filters.account !== null) && (
               <label>
-                Account
+                {t("Account")}
                 <Dropdown
-                  label="Filter by account"
+                  label={t("Filter by account")}
                   value={filters.account === null ? "all" : filters.account || "unassigned"}
                   onChange={(value) => filter("account", value === "all" ? null : value === "unassigned" ? "" : value)}
                   options={[
-                    ["all", "All accounts"],
-                    ...(data?.accounts ?? []).map((tag) => [tag || "unassigned", tag ? `#${tag}` : "Unassigned"]),
+                    ["all", t("All accounts")],
+                    ...(data?.accounts ?? []).map((tag) => [tag || "unassigned", tag ? `#${tag}` : t("Unassigned")]),
                   ]}
                 />
               </label>
             )}
             {showGameModes && (
               <label>
-                Game mode
+                {t("Game mode")}
                 <Dropdown
-                  label="Filter by game mode"
+                  label={t("Filter by game mode")}
                   value={filters.game_mode}
                   onChange={(value) => filter("game_mode", value)}
                   options={[
-                    ["all", "All game modes"],
-                    ...(data?.game_modes ?? []).map((mode) => [mode, gameModeNames.get(mode)]),
-                    ["unrecorded", "Unrecorded"],
+                    ["all", t("All game modes")],
+                    ...(data?.game_modes ?? []).map((mode) => [mode, gameModeNames.get(mode) ?? mode]),
+                    ["unrecorded", t("Unrecorded")],
                   ]}
                 />
               </label>
             )}
             <label>
-              From (UTC)
+              {t("From (UTC)")}
               <DateField
-                label="From (UTC)"
+                label={t("From (UTC)")}
                 value={filters.start}
                 max={filters.end || undefined}
                 onChange={(value) => filter("start", value)}
               />
             </label>
             <label>
-              To (UTC)
+              {t("To (UTC)")}
               <DateField
-                label="To (UTC)"
+                label={t("To (UTC)")}
                 value={filters.end}
                 min={filters.start || undefined}
                 onChange={(value) => filter("end", value)}
@@ -281,10 +283,10 @@ export function History({ request, busy, exportHistory, importHistory }) {
           </div>
         </>
       )}
-      <div className="history-results overflow-fade" ref={results} role="region" aria-label="History results"
+      <div className="history-results overflow-fade" ref={results} role="region" aria-label={t("History results")}
         data-overflow-end={edges.end} inert={updating} tabIndex={0}>
         {loading && !updating ? (
-          <PanelState loading>Loading matches…</PanelState>
+          <PanelState loading>{t("Loading matches…")}</PanelState>
         ) : error ? (
           <PanelState error>{error}</PanelState>
         ) : data?.total > 0 ? (
@@ -294,11 +296,11 @@ export function History({ request, busy, exportHistory, importHistory }) {
             <table>
               <thead>
                 <tr>
-                  <th>First match (UTC)</th>
-                  <th>Last match (UTC)</th>
-                  <th>Matches</th>
-                  <th>Wins</th>
-                  <th>Recorded time</th>
+                  <th>{t("First match (UTC)")}</th>
+                  <th>{t("Last match (UTC)")}</th>
+                  <th>{t("Matches")}</th>
+                  <th>{t("Wins")}</th>
+                  <th>{t("Recorded time")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -307,12 +309,12 @@ export function History({ request, busy, exportHistory, importHistory }) {
                     <td>
                       <time dateTime={row.first || undefined}>{tableTime(row.first)}</time>
                       {!row.run && (
-                        <div className="hint">Records without a session ID</div>
+                        <div className="hint">{t("Records without a session ID")}</div>
                       )}
                     </td>
                     <td><time dateTime={row.last || undefined}>{tableTime(row.last)}</time></td>
-                    <td>{row.matches}</td>
-                    <td>{row.wins}</td>
+                    <td>{formatNumber(row.matches)}</td>
+                    <td>{formatNumber(row.wins)}</td>
                     <td>{recordedDuration(row.seconds) ?? "—"}</td>
                   </tr>
                 ))}
@@ -322,8 +324,8 @@ export function History({ request, busy, exportHistory, importHistory }) {
             <table>
               <thead>
                 <tr>
-                  {["Brawler", "Ended (UTC)", "Result", ...(showChanges ? ["Trophies"] : []),
-                    ...(showGameModes ? ["Game mode"] : []), "Duration"].map(
+                  {[t("Brawler"), t("Ended (UTC)"), t("Result"), ...(showChanges ? [t("Trophies")] : []),
+                    ...(showGameModes ? [t("Game mode")] : []), t("Duration")].map(
                     (label) => (
                       <th key={label}>{label}</th>
                     ),
@@ -342,7 +344,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
                           <div className="match-brawler">
                             {icon ? <img src={"brawlers/" + icon} alt="" width="28" height="28" loading="lazy" />
                               : <Gamepad2 size={28} aria-hidden="true" />}
-                            {name || "Unknown"}
+                            {brawlerName(name) || t("Unknown")}
                           </div>
                         </td>
                         <td><time dateTime={date || undefined}>{tableTime(date)}</time></td>
@@ -352,7 +354,9 @@ export function History({ request, busy, exportHistory, importHistory }) {
                             {(data.match_trophies?.[index] || data.pyla_details?.[index]) && (
                               <IconButton
                                 icon={Info}
-                                label={`View ${data.match_trophies?.[index] ? "match" : "Pyla match"} details for ${name || "this brawler"}`}
+                                label={data.match_trophies?.[index]
+                                  ? t("View match details for {brawler}", { brawler: brawlerName(name) || t("this brawler") })
+                                  : t("View Pyla match details for {brawler}", { brawler: brawlerName(name) || t("this brawler") })}
                                 onClick={(event) => {
                                   detailsTrigger.current = event.currentTarget;
                                   setSelectedMatch({ date, name, result, details: data.pyla_details?.[index], trophies: data.match_trophies?.[index] });
@@ -382,14 +386,14 @@ export function History({ request, busy, exportHistory, importHistory }) {
                   size="sm"
                   onClick={clearFilters}
                 >
-                  Clear filters
+                  {t("Clear filters")}
                 </Button>
               )
             }
           >
             {hasFilter
-              ? "No matches for these filters."
-              : "No matches recorded."}
+              ? t("No matches for these filters.")
+              : t("No matches recorded.")}
           </PanelState>
         )}
       </div>
@@ -397,23 +401,23 @@ export function History({ request, busy, exportHistory, importHistory }) {
         <footer className="history-footer">
           <div className="tools">
             <p className="history-count" role="status">
-              {data.total} {data.total === 1 ? "match" : "matches"}
+              {t("{count} matches", { count: data.total })}
             </p>
-            {hasFilter && <Button variant="ghost-muted" size="sm" onClick={clearFilters}>Clear filters</Button>}
+            {hasFilter && <Button variant="ghost-muted" size="sm" onClick={clearFilters}>{t("Clear filters")}</Button>}
           </div>
           {pageCount > 1 && (
             <nav
               className="history-pagination tools"
-              aria-label="History pages"
+              aria-label={t("History pages")}
             >
-              <IconButton icon={ChevronLeft} label="Previous"
+              <IconButton icon={ChevronLeft} label={t("Previous")}
                 disabled={loading || data.page === 0}
                 onClick={() => setPage(data.page - 1)}
               />
               <span>
-                Page {data.page + 1} of {pageCount}
+                {t("Page {page} of {total}", { page: data.page + 1, total: pageCount })}
               </span>
-              <IconButton icon={ChevronRight} label="Next"
+              <IconButton icon={ChevronRight} label={t("Next")}
                 disabled={loading || data.page + 1 >= pageCount}
                 onClick={() => setPage(data.page + 1)}
               />

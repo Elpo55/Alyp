@@ -15,6 +15,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/Popover";
 import { useScrollEdges } from "./scroll-edges";
+import { brawlerName, formatList, t } from "./i18n";
 
 function revealEntry(viewport, entry) {
   const view = viewport.getBoundingClientRect();
@@ -168,13 +169,16 @@ export function QueueDock({
     if (index !== null && index < moveLimit) onMove(drag.index, index);
   }
   const tiles = useMemo(() => rows.map(row => {
-    const name = row.brawler?.trim() || "Current brawler";
-    const icon = brawlersByKey.get(rosterKey(name))?.icon;
-    const targets = [
-      row.matches > 0 && `${row.matches} ${row.matches === 1 ? "match" : "matches"}`,
-      row.wins > 0 && `${row.wins} ${row.wins === 1 ? "win" : "wins"}`,
-      row.trophies > 0 && `${row.matches > 0 || row.wins > 0 ? "reach" : "Reach"} ${row.trophies.toLocaleString("en-US")} trophies`,
-    ].filter(Boolean).join(" or ");
+    const brawler = row.brawler?.trim();
+    const name = brawler ? brawlerName(brawler) : t("Current brawler");
+    const icon = brawler && brawlersByKey.get(rosterKey(brawler))?.icon;
+    const targets = formatList([
+      row.matches > 0 && t("{count} matches", { count: row.matches }),
+      row.wins > 0 && t("{count} wins", { count: row.wins }),
+      row.trophies > 0 && (row.matches > 0 || row.wins > 0
+        ? t("reach {count} trophies", { count: row.trophies })
+        : t("Reach {count} trophies", { count: row.trophies })),
+    ].filter(Boolean), "disjunction");
     return { name, icon, targets };
   }), [rows]);
   function scroll(direction) {
@@ -182,10 +186,10 @@ export function QueueDock({
     if (viewport) viewport.scrollBy({ left: direction * viewport.clientWidth });
   }
   return (
-    <section className="queue-dock" aria-label="Run order">
+    <section className="queue-dock" aria-label={t("Run order")}>
       <div className="queue-dock-header">
         <h2>
-          Brawler queue <span>{rows.length}</span>
+          {t("Brawler queue")} <span>{rows.length}</span>
         </h2>
         {active && progress && (
           <span className="muted queue-progress">{progress}</span>
@@ -199,24 +203,24 @@ export function QueueDock({
               onClick={() => onEdit(null)}
             >
               <Check />
-              Done editing
+              {t("Done editing")}
             </Button>
           )}
           {!active && onSort && (
             <Popover open={sortOpen && !locked} onOpenChange={setSortOpen}>
               <PopoverTrigger
                 render={<Button size="sm" variant="ghost-muted" className="queue-tool"
-                  aria-label="Sort queue" title="Sort queue" />}
+                  aria-label={t("Sort queue")} title={t("Sort queue")} />}
                 disabled={locked}
               >
                 <ArrowDownUp />
-                <span>Sort queue</span>
+                <span>{t("Sort queue")}</span>
               </PopoverTrigger>
-              <PopoverPopup aria-label="Sort queue by trophies">
+              <PopoverPopup aria-label={t("Sort queue by trophies")}>
                 <div className="grid gap-1 p-1">
                   {[
-                    [1, "Lowest trophies first"],
-                    [-1, "Highest trophies first"],
+                    [1, t("Lowest trophies first")],
+                    [-1, t("Highest trophies first")],
                   ].map(([direction, label]) => (
                     <Button
                       key={direction}
@@ -239,20 +243,20 @@ export function QueueDock({
             <Button
               ref={load}
               className="queue-tool"
-              title="Load queue"
-              aria-label="Load queue"
+              title={t("Load queue")}
+              aria-label={t("Load queue")}
               size="sm"
               variant="ghost-muted"
               onClick={onLoad}
               disabled={locked}
             >
               <FolderOpen />
-              <span>Load queue</span>
+              <span>{t("Load queue")}</span>
             </Button>
           )}
           {onManage && (
             <Button size="sm" variant="ghost-muted" onClick={onManage}>
-              Open Brawlers
+              {t("Open Brawlers")}
             </Button>
           )}
           {!active && onClear && (
@@ -262,7 +266,7 @@ export function QueueDock({
               onClick={() => setConfirm(true)}
               disabled={locked || !rows.length}
             >
-              Clear queue
+              {t("Clear queue")}
             </Button>
           )}
           {(edges.start || edges.end) && (
@@ -270,7 +274,7 @@ export function QueueDock({
               <Button
                 size="icon-sm"
                 variant="ghost-muted"
-                aria-label="Scroll queue left"
+                aria-label={t("Scroll queue left")}
                 disabled={!edges.start}
                 onClick={() => scroll(-1)}
               >
@@ -279,7 +283,7 @@ export function QueueDock({
               <Button
                 size="icon-sm"
                 variant="ghost-muted"
-                aria-label="Scroll queue right"
+                aria-label={t("Scroll queue right")}
                 disabled={!edges.end}
                 onClick={() => scroll(1)}
               >
@@ -297,7 +301,7 @@ export function QueueDock({
         max="100"
         step="any"
         defaultValue="0"
-        aria-label="Scroll brawler queue"
+        aria-label={t("Scroll brawler queue")}
         hidden={!edges.start && !edges.end}
         onInput={(event) => {
           const viewport = strip.current;
@@ -313,7 +317,7 @@ export function QueueDock({
           ref={strip}
           data-overflow-start={edges.start}
           data-overflow-end={edges.end}
-          aria-label="Queued brawlers"
+          aria-label={t("Queued brawlers")}
           onDragEnter={dragOver}
           onDragOver={dragOver}
           onDragLeave={leaveStrip}
@@ -348,8 +352,8 @@ export function QueueDock({
                   disabled={locked}
                   aria-label={
                     index === editing
-                      ? `Finish editing queue entry ${index + 1}: ${name}`
-                      : `Edit queue entry ${index + 1}: ${name}`
+                      ? t("Finish editing queue entry {position}: {brawler}", { position: index + 1, brawler: name })
+                      : t("Edit queue entry {position}: {brawler}", { position: index + 1, brawler: name })
                   }
                   aria-describedby={"queue-target-" + index}
                   aria-keyshortcuts={locked ? undefined : movable && index < moveLimit
@@ -366,7 +370,7 @@ export function QueueDock({
                   )}
                   <span className="queue-tile-text">
                     <strong title={name}>{name}</strong>
-                    <small id={"queue-target-" + index} title={targets || undefined}>{targets || (index === tiles.length - 1 ? "No limit" : "Set a target")}</small>
+                    <small id={"queue-target-" + index} title={targets || undefined}>{targets || (index === tiles.length - 1 ? t("No limit") : t("Set a target"))}</small>
                   </span>
                   {!locked &&
                     (index === editing ? (
@@ -379,7 +383,7 @@ export function QueueDock({
                   <button
                     type="button"
                     className="queue-remove"
-                    aria-label={`Remove queue entry ${index + 1}: ${name}`}
+                    aria-label={t("Remove queue entry {position}: {brawler}", { position: index + 1, brawler: name })}
                     onClick={() => {
                       nextFocus.current = Math.min(index, rows.length - 2);
                       onRemove(index);
@@ -399,21 +403,21 @@ export function QueueDock({
         </p>
       ) : (
         !rows.length && (
-          <p className="queue-message">Choose a brawler to build the queue.</p>
+          <p className="queue-message">{t("Choose a brawler to build the queue.")}</p>
         )
       )}
       {confirm && (
         <Dialog
-          title="Clear queue?"
+          title={t("Clear queue?")}
           className="queue-confirm"
           onClose={() => setConfirm(false)}
         >
           <p>
-            This removes all {rows.length} entries from the current profile.
+            {t("This removes all {count} entries from the current profile.", { count: rows.length })}
           </p>
           <div className="tools">
             <Button variant="outline" onClick={() => setConfirm(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               variant="destructive"
@@ -423,7 +427,7 @@ export function QueueDock({
                 setConfirm(false);
               }}
             >
-              Clear queue
+              {t("Clear queue")}
             </Button>
           </div>
         </Dialog>

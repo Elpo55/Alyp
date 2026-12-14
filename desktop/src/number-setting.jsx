@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { t } from "./i18n";
 
 export function NumberSetting({
   label,
@@ -17,10 +18,10 @@ export function NumberSetting({
   const invalid = Boolean(draft?.error && !draft.restored);
   const errorId = React.useId();
   const rangeError = minNonzero
-    ? `Enter 0 or a number from ${minNonzero} to ${max}.`
+    ? t("Enter 0 or a number from {min} to {max}.", { min: minNonzero, max })
     : max === undefined
-      ? `Enter a number of at least ${min}.`
-      : `Enter a number from ${min} to ${max}.`;
+      ? t("Enter a number of at least {min}.", { min })
+      : t("Enter a number from {min} to {max}.", { min, max });
 
   return (
     <div className={className}>
@@ -37,7 +38,7 @@ export function NumberSetting({
             const input = event.currentTarget;
             const number = input.valueAsNumber;
             let error;
-            if (!Number.isFinite(number)) error = "Enter a number.";
+            if (!Number.isFinite(number)) error = t("Enter a number.");
             else if (
               input.validity.rangeUnderflow ||
               input.validity.rangeOverflow ||
@@ -47,8 +48,8 @@ export function NumberSetting({
             else if (input.validity.stepMismatch)
               error =
                 step === 1
-                  ? "Enter a whole number."
-                  : `Use increments of ${step}.`;
+                  ? t("Enter a whole number.")
+                  : t("Use increments of {step}.", { step });
             else error = validate?.(number);
             const original = draft?.original ?? value;
             setDraft({ text: input.value, error, original, committed: error ? value : number });
@@ -74,7 +75,7 @@ export function NumberSetting({
       </label>
       {draft?.error && (
         <p id={errorId} className="field-error" role="status">
-          {draft.restored && "Previous value kept. "}
+          {draft.restored && t("Previous value kept.") + " "}
           {draft.error}
         </p>
       )}

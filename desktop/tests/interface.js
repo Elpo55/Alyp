@@ -197,6 +197,12 @@ async (session) => {
     check(document.styleSheets.length > 0, "Stylesheet missing");
     const api = window.alyp.request;
     const init = await api("init");
+    // Labels below are English: pin the language, whatever the system locale.
+    if (init.language !== "en") {
+      await api("setLanguage", { language: "en" });
+      location.reload();
+      return;
+    }
     if (!init.displayName) {
       await until(() => document.querySelector(".welcome input"), "Welcome screen did not load");
       const input = document.getElementById("display-name");
