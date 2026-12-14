@@ -1,5 +1,5 @@
-// Translated where displayed; msg() marks the text for the translation checker.
-const msg = (text) => text;
+import { msg } from "./i18n/index.js";
+
 export const sessionLabels = new Map([
   ["starting", msg("Starting")],
   ["menu", msg("In menus")],

@@ -1,117 +1,150 @@
 import { Fragment, createElement } from "react";
-import en from "./en.js";
-import fr from "./fr.js";
-import es from "./es.js";
-import ptBR from "./pt-BR.js";
-import ru from "./ru.js";
-import brawlerNames from "./brawler-names.js";
+import { rosterKey } from "../../roster.cjs";
+import english from "../../../locales/en.json" with { type: "json" };
+import events from "../../../locales/events.json" with { type: "json" };
+import languages from "./languages.json" with { type: "json" };
 
-// English text is the key. Plural entries are objects keyed by Intl.PluralRules
-// category ({ one, few, many, other }); "@@context" disambiguates identical text.
-const dictionaries = { en, fr, es, "pt-BR": ptBR, ru };
+export { languages };
 
-export const languageNames = [
-  ["en", "English"],
-  ["fr", "Français"],
-  ["es", "Español"],
-  ["pt-BR", "Português (Brasil)"],
-  ["ru", "Русский"],
-];
+let current = { code: "en", locale: "en", ...english };
+const formatters = new Map();
 
-let current = "en";
-const cache = new Map();
-
-function cached(kind, options, make) {
-  const id = kind + current + JSON.stringify(options ?? {});
-  let value = cache.get(id);
-  if (!value) cache.set(id, (value = make()));
-  return value;
-}
-
-export function detectLanguage(preferred = globalThis.navigator?.languages ?? []) {
-  for (const tag of preferred) {
-    const lower = String(tag).toLowerCase();
-    if (lower.startsWith("pt")) return "pt-BR";
-    const base = lower.split("-")[0];
-    if (base !== "pt" && Object.hasOwn(dictionaries, base)) return base;
+function formatter(Type, options) {
+  const key = Type.name + JSON.stringify(options);
+  let instance = formatters.get(key);
+  if (!instance) {
+    instance = new Type(current.locale, options);
+    formatters.set(key, instance);
   }
-  return "en";
+  return instance;
 }
 
-export function resolveLanguage(preference) {
-  return preference && Object.hasOwn(dictionaries, preference) ? preference : detectLanguage();
+export function systemLanguage(preferred = []) {
+  const browser = globalThis.navigator;
+  const fallback = browser?.languages?.length ? browser.languages : [browser?.language];
+  for (const tag of preferred?.length ? preferred : fallback) {
+    if (!tag) continue;
+    try {
+      const [locale] = Intl.getCanonicalLocales(String(tag).replaceAll("_", "-"));
+      const base = locale.split("-")[0];
+      const code = base === "pt" ? "pt-BR" : base;
+      if (Object.hasOwn(languages, code)) return { code, locale };
+    } catch {
+      continue;
+    }
+  }
+  return { code: "en", locale: "en" };
 }
 
-export function setLanguage(preference) {
-  current = resolveLanguage(preference);
-  if (globalThis.document) document.documentElement.lang = current;
-  return current;
+export async function loadLanguage(preference, system, read) {
+  const selected = Object.hasOwn(languages, preference);
+  const code = selected ? preference : system.code;
+  const locale = code === system.code ? system.locale : code;
+  const catalog = JSON.parse(await read(code));
+  return { code, locale, ...catalog };
+}
+
+export function applyLanguage(catalog) {
+  const locale = new Intl.Locale(catalog.locale);
+  const week = locale.getWeekInfo?.() ?? locale.weekInfo;
+  current = { ...catalog, weekStart: (week?.firstDay ?? 1) % 7 };
+  formatters.clear();
+  if (globalThis.document) document.documentElement.lang = current.code;
 }
 
 export function language() {
-  return current;
+  return current.code;
 }
 
-// Marks text for the translation checker without translating it yet.
+export function weekStart() {
+  return current.weekStart ?? 1;
+}
+
 export const msg = text => text;
 
-function lookup(text, count) {
-  let entry = dictionaries[current][text];
-  let rules = current;
-  if (entry == null || entry === "") {
-    entry = en[text];
-    rules = "en";
+function lookup(key, count) {
+  const { messages, runtime } = current;
+  if (Object.hasOwn(runtime, key)) return runtime[key];
+  const entry = Object.hasOwn(messages, key) ? messages[key] : english.messages[key];
+  if (typeof entry === "string") return entry;
+  if (!entry || typeof entry !== "object") return key.split("@@")[0];
+  const form = formatter(Intl.PluralRules).select(count);
+  return entry[form] ?? entry.other;
+}
+
+const adbReport = "ADB reports {addr} as {state}.";
+const patterns = events.templates.map(key => {
+  const [prefix, field, suffix] = key.split(/\{(\w+)\}/);
+  return { key, prefix, field, suffix };
+});
+
+export function runtimeText(value) {
+  if (!value || typeof value !== "string") return value;
+  if (Object.hasOwn(events.aliases, value)) return t(events.aliases[value]);
+  if (Object.hasOwn(current.runtime, value)) return current.runtime[value];
+  if (Object.hasOwn(current.messages, value) && typeof current.messages[value] === "string") return current.messages[value];
+  const adb = /^ADB reports (.+) as (.+)\.$/.exec(value);
+  if (adb) return t(adbReport, { addr: adb[1], state: adb[2] });
+  for (const { key, prefix, field, suffix } of patterns) {
+    if (!value.startsWith(prefix) || !value.endsWith(suffix)) continue;
+    const raw = value.slice(prefix.length, value.length - suffix.length);
+    if (!raw) continue;
+    let text = raw;
+    if (field === "brawler") text = brawlerName(raw);
+    if (field === "reason" && (Object.hasOwn(current.runtime, raw) || Object.hasOwn(current.messages, raw))) text = t(raw);
+    return t(key, { [field]: text });
   }
-  if (entry == null) entry = text.replace(/@@[^@]*$/, "");
-  if (typeof entry === "object") {
-    const category = cached("plural", rules, () => new Intl.PluralRules(rules)).select(count ?? 0);
-    entry = entry[category] ?? entry.other;
-  }
-  return entry;
+  return value;
 }
 
-function value(vars, name) {
-  const item = vars?.[name];
-  return name === "count" && typeof item === "number" ? formatNumber(item) : item;
+const precise = { maximumFractionDigits: 12 };
+
+function placeholder(vars, name, fallback) {
+  if (!vars || !Object.hasOwn(vars, name)) return fallback;
+  const value = vars[name];
+  return typeof value === "number" ? formatNumber(value, Number.isInteger(value) ? undefined : precise) : value ?? "";
 }
 
-export function t(text, vars) {
-  return lookup(text, vars?.count).replace(/\{(\w+)\}/g, (match, name) =>
-    vars && name in vars ? String(value(vars, name) ?? "") : match);
+export function t(key, vars) {
+  const text = lookup(key, vars?.count);
+  return vars ? text.replace(/\{(\w+)\}/g, (part, name) => placeholder(vars, name, part)) : text;
 }
 
-// Like t, but placeholders may be React elements.
-export function tx(text, vars) {
-  return lookup(text, vars?.count)
+export function tx(key, vars) {
+  return lookup(key, vars.count)
     .split(/(\{\w+\})/)
-    .filter(Boolean)
-    .map((part, index) => {
-      const name = /^\{(\w+)\}$/.exec(part)?.[1];
-      const content = name && vars && name in vars ? value(vars, name) : part;
-      return createElement(Fragment, { key: index }, content);
-    });
+    .map((part, index) => createElement(Fragment, { key: index },
+      index % 2 ? placeholder(vars, part.slice(1, -1), part) : part));
 }
 
 export function formatNumber(number, options) {
-  return cached("number", options, () => new Intl.NumberFormat(current, options)).format(number);
+  return formatter(Intl.NumberFormat, options).format(number);
 }
 
 export function dateFormat(options) {
-  return cached("date", options, () => new Intl.DateTimeFormat(current, options));
+  return formatter(Intl.DateTimeFormat, options);
 }
 
 export function formatList(items, type = "conjunction") {
-  return cached("list", type, () => new Intl.ListFormat(current, { type })).format(items);
+  return formatter(Intl.ListFormat, { type }).format(items);
+}
+
+export function formatDuration(units) {
+  if (Intl.DurationFormat) return formatter(Intl.DurationFormat, { style: "narrow" }).format(units);
+  return Object.entries(units)
+    .filter(([, value]) => value)
+    .map(([unit, value]) => formatNumber(value, {
+      style: "unit", unit: unit.slice(0, -1), unitDisplay: "narrow",
+    }))
+    .join(" ");
 }
 
 export function compare(a, b) {
-  return cached("collator", null, () => new Intl.Collator(current)).compare(a, b);
+  return formatter(Intl.Collator).compare(a, b);
 }
 
-const brawlerKey = name => name.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-
-// Brawler names stay English in profiles and history; only the display changes.
 export function brawlerName(name) {
-  if (!name) return name;
-  return brawlerNames[current]?.[brawlerKey(name)] ?? name;
+  if (!name || current.code === "en") return name;
+  const key = rosterKey(name);
+  return Object.hasOwn(current.brawlers, key) ? current.brawlers[key] : name;
 }

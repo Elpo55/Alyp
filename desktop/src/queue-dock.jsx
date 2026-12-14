@@ -15,7 +15,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/Popover";
 import { useScrollEdges } from "./scroll-edges";
-import { brawlerName, formatList, t } from "./i18n";
+import { brawlerName, formatList, language, t } from "./i18n";
 
 function revealEntry(viewport, entry) {
   const view = viewport.getBoundingClientRect();
@@ -168,6 +168,7 @@ export function QueueDock({
     endDrag();
     if (index !== null && index < moveLimit) onMove(drag.index, index);
   }
+  const locale = language();
   const tiles = useMemo(() => rows.map(row => {
     const brawler = row.brawler?.trim();
     const name = brawler ? brawlerName(brawler) : t("Current brawler");
@@ -180,7 +181,7 @@ export function QueueDock({
         : t("Reach {count} trophies", { count: row.trophies })),
     ].filter(Boolean), "disjunction");
     return { name, icon, targets };
-  }), [rows]);
+  }), [rows, locale]);
   function scroll(direction) {
     const viewport = strip.current;
     if (viewport) viewport.scrollBy({ left: direction * viewport.clientWidth });

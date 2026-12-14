@@ -6,22 +6,22 @@ import { PanelState } from "./panel-state";
 import { errorMessage } from "./error-message";
 import { recordedTime } from "./history-time";
 import { matchResult } from "./history-result";
-import { brawlerName, dateFormat, formatNumber, t } from "./i18n";
+import { brawlerName, compare, dateFormat, formatNumber, t } from "./i18n";
 
 const emptySeries = [];
 const height = 210;
 const left = 52;
 const top = 26;
 const bottom = height - top;
-const dateLabel = { format: stamp => dateFormat({
+const dateLabel = stamp => dateFormat({
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
   timeZone: "UTC",
   timeZoneName: "short",
-}).format(stamp) };
-const signed = value => (value > 0 ? "+" : "") + formatNumber(value);
+}).format(stamp);
+const signed = value => formatNumber(value, { signDisplay: "exceptZero" });
 
 function chartGeometry(points, width) {
   const right = width - 12;
@@ -220,11 +220,11 @@ function TrophyChart({ points, allBrawlers }) {
         </svg>
       </div>
       <div className="chart-dates">
-        {dates.map((date, index) => <time key={index} dateTime={date}>{dateLabel.format(Date.parse(date))}</time>)}
+        {dates.map((date, index) => <time key={index} dateTime={date}>{dateLabel(Date.parse(date))}</time>)}
       </div>
       {selected && (
         <output className="chart-tooltip" ref={tooltip} aria-live={pointer.current ? "off" : "polite"}>
-          <time dateTime={points[active][0]}>{dateLabel.format(Date.parse(points[active][0]))}</time>
+          <time dateTime={points[active][0]}>{dateLabel(Date.parse(points[active][0]))}</time>
           <strong>
             {allBrawlers
               ? t("{count} tracked trophies", { count: points[active][2] })
@@ -258,6 +258,9 @@ export function TrophyHistory({ request, initialAccount, close }) {
     () => page ? series.slice(Math.max(0, end - pageSize), end) : data?.points ?? emptySeries,
     [data?.points, series, end, pageSize, page],
   );
+  const brawlerOptions = useMemo(() => (data?.brawlers ?? [])
+    .map(option => typeof option === "string" ? [option, brawlerName(option)] : [option[0], brawlerName(option[1])])
+    .sort((a, b) => compare(a[1], b[1])), [data?.brawlers]);
   const hasNewerPage = page > 0;
   const hasOlderPage = end > pageSize;
   useEffect(() => {
@@ -326,8 +329,7 @@ export function TrophyHistory({ request, initialAccount, close }) {
           {!!data.brawlers.length && <Dropdown
             label={t("Brawler trophy history")}
             value={data.selected}
-            options={[["", t("All brawlers")], ...data.brawlers.map((option) =>
-              typeof option === "string" ? [option, brawlerName(option)] : [option[0], brawlerName(option[1])])]}
+            options={[["", t("All brawlers")], ...brawlerOptions]}
             onChange={(next) => {
               if (next === data.selected) return;
               setLoading(true);

@@ -1,16 +1,35 @@
 use super::{
     Bot, BotResult, GENERIC,
     alerts::Alerts,
-    commands::{Action, Message},
+    commands::{Action, COMMANDS, Message},
     http::{self, Failure},
 };
+use crate::i18n::Language;
 use reqwest::{Client, multipart::Form};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
-use tokio::time::sleep;
+use tokio::{sync::watch, time::sleep};
 
-const HELP: &str =
-    "/start\n/pause\n/resume\n/stop\n/status\n/image\n/queue [page]\n/confirm <brawler>\n/restart";
+fn descriptions(language: Language) -> impl Iterator<Item = (&'static str, &'static str)> {
+    COMMANDS
+        .into_iter()
+        .chain([("id", "Show your Telegram ID"), ("help", "List commands")])
+        .map(move |(name, key)| (name, language.text(key)))
+}
+
+fn help(language: Language) -> String {
+    descriptions(language)
+        .map(|(name, description)| {
+            let usage = match name {
+                "queue" => format!(" [{0}]", language.text("page")),
+                "confirm" => format!(" <{0}>", language.text("brawler")),
+                _ => String::new(),
+            };
+            format!("/{name}{usage} — {description}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 #[derive(PartialEq, Eq, Debug)]
 enum Request {
@@ -18,7 +37,7 @@ enum Request {
     Command(Action),
 }
 
-fn parse(message: &Value, owner: &str) -> Option<(u64, Request)> {
+fn parse(message: &Value, owner: &str, language: Language) -> Option<(u64, Request)> {
     let chat = &message["chat"];
     let sender = message["from"]["id"].as_u64()?;
     if sender == 0
@@ -37,14 +56,21 @@ fn parse(message: &Value, owner: &str) -> Option<(u64, Request)> {
         return None;
     }
     let request = if name == "id" {
-        Request::Text(format!("Your Telegram user ID is {sender}."))
+        Request::Text(language.render(
+            "Your Telegram user ID is {sender}.",
+            &[("sender", &sender.to_string())],
+        ))
     } else if owner != sender.to_string() {
         return None;
     } else if name == "help" {
-        Request::Text(HELP.into())
+        Request::Text(help(language))
     } else if name == "queue" && !argument.is_empty() {
         if argument.len() > 9 || !argument.bytes().all(|b| b.is_ascii_digit()) {
-            Request::Text("Use /queue followed by a page number.".into())
+            Request::Text(
+                language
+                    .text("Use /queue followed by a page number.")
+                    .into(),
+            )
         } else {
             Request::Command(Action::Queue(argument.parse().ok()?))
         }
@@ -73,6 +99,30 @@ struct Api {
 }
 
 impl Api {
+    async fn sync_menu(self, owner: u64, mut selected: watch::Receiver<Language>) {
+        loop {
+            let current = *selected.borrow_and_update();
+            let commands = descriptions(current)
+                .map(|(name, description)| json!({"command":name,"description":description}))
+                .collect::<Vec<_>>();
+            let request = json!({"scope":{"type":"chat","chat_id":owner},"commands":commands});
+            for attempt in 0..3 {
+                match self.call("setMyCommands", request.clone()).await {
+                    Err(error) if error.temporary() && attempt < 2 => {
+                        sleep(error.retry).await;
+                        if selected.has_changed().unwrap_or(true) {
+                            break;
+                        }
+                    }
+                    _ => break,
+                }
+            }
+            if selected.changed().await.is_err() {
+                break;
+            }
+        }
+    }
+
     async fn call(&self, method: &str, data: Value) -> Result<Value, Failure> {
         unpack(
             http::send(
@@ -121,7 +171,8 @@ impl Api {
     }
 
     async fn handle(&self, bot: &Arc<Bot>, message: &Value) -> Result<(), Failure> {
-        let Some((sender, command)) = parse(message, &bot.config.owner) else {
+        let Some((sender, command)) = parse(message, &bot.config.owner, bot.control.language.get())
+        else {
             return Ok(());
         };
         let reply = match command {
@@ -219,6 +270,12 @@ pub(super) async fn serve(bot: Arc<Bot>, client: Client, alerts: Alerts) -> BotR
             api.call("getMe", json!({})).await.map(|_| {
                 bot.connected();
                 identified = true;
+                if let Ok(owner) = bot.config.owner.parse() {
+                    tokio::spawn(
+                        api.clone()
+                            .sync_menu(owner, bot.control.language.subscribe()),
+                    );
+                }
             })
         };
         match result {
@@ -244,6 +301,55 @@ pub(super) async fn serve(bot: Arc<Bot>, client: Client, alerts: Alerts) -> BotR
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn private_menu_and_help_follow_language_changes() -> anyhow::Result<()> {
+        let (root, mut calls) = crate::bots::tests::server(vec![
+            json!({"ok":true,"result":true}),
+            json!({"ok":true,"result":true}),
+        ])
+        .await;
+        let api = Api {
+            client: Client::builder().no_proxy().build()?,
+            root,
+        };
+        let language = crate::i18n::Locale::default();
+        let task = tokio::spawn(api.sync_menu(42, language.subscribe()));
+        for (code, label) in [
+            ("en", "Start the current queue"),
+            ("fr", "Démarrer la file actuelle"),
+        ] {
+            let current = Language::from_code(code).unwrap();
+            language.set(current);
+            let call = tokio::time::timeout(Duration::from_secs(3), calls.recv())
+                .await?
+                .unwrap();
+            assert_eq!(call.path, "/setMyCommands");
+            let data = call.json();
+            assert_eq!(data["scope"], json!({"type":"chat","chat_id":42}));
+            assert_eq!(
+                data["commands"][0],
+                json!({"command":"start","description":label})
+            );
+            let help = help(current);
+            for entry in data["commands"].as_array().unwrap() {
+                assert!(help.contains(entry["description"].as_str().unwrap()));
+            }
+        }
+        let update =
+            json!({"chat":{"type":"private","id":42},"from":{"id":42},"text":"/queue xyz"});
+        assert_eq!(
+            parse(&update, "42", language.get()),
+            Some((
+                42,
+                Request::Text("Indiquez le numéro de page après /queue.".into())
+            ))
+        );
+        drop(language);
+        tokio::time::timeout(Duration::from_secs(3), task).await??;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn private_queue_and_photo_use_the_same_owner() -> anyhow::Result<()> {
         let folder = tempfile::tempdir()?;
@@ -282,35 +388,38 @@ mod tests {
     fn only_direct_messages_from_the_owner_can_run_commands() {
         let mut msg = json!({"chat":{"type":"private","id":123},"from":{"id":123},"text":"/start"});
         assert_eq!(
-            parse(&msg, "123"),
+            parse(&msg, "123", Language::default()),
             Some((123, Request::Command(Action::Start)))
         );
-        assert_eq!(parse(&msg, "456"), None);
+        assert_eq!(parse(&msg, "456", Language::default()), None);
         msg["text"] = "/id".into();
         assert_eq!(
-            parse(&msg, "456"),
+            parse(&msg, "456", Language::default()),
             Some((123, Request::Text("Your Telegram user ID is 123.".into())))
         );
         msg["text"] = "/queue 3".into();
         assert_eq!(
-            parse(&msg, "123"),
+            parse(&msg, "123", Language::default()),
             Some((123, Request::Command(Action::Queue(3))))
         );
         msg["text"] = "/queue x".into();
-        assert!(matches!(parse(&msg, "123"), Some((_, Request::Text(_)))));
+        assert!(matches!(
+            parse(&msg, "123", Language::default()),
+            Some((_, Request::Text(_)))
+        ));
         msg["text"] = "/confirm Larry & Lawrie".into();
         assert_eq!(
-            parse(&msg, "123"),
+            parse(&msg, "123", Language::default()),
             Some((
                 123,
                 Request::Command(Action::Confirm("Larry & Lawrie".into()))
             ))
         );
         msg["chat"]["type"] = "group".into();
-        assert!(parse(&msg, "123").is_none());
+        assert!(parse(&msg, "123", Language::default()).is_none());
         msg["chat"]["type"] = "private".into();
         msg["chat"]["id"] = 456.into();
-        assert!(parse(&msg, "123").is_none());
+        assert!(parse(&msg, "123", Language::default()).is_none());
     }
     #[test]
     fn skips_old_or_duplicate_updates_and_honors_rate_limits() {

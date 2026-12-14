@@ -2,12 +2,10 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/Popover";
-import { dateFormat, t } from "./i18n";
+import { dateFormat, t, weekStart } from "./i18n";
 
 const dayLength = 86400000;
-// 2024-01-01 is a Monday; the calendar grid starts on Monday.
-const weekdays = () => Array.from({ length: 7 }, (_, index) =>
-  dateFormat({ weekday: "short", timeZone: "UTC" }).format(Date.UTC(2024, 0, 1 + index)));
+const weekdayColumn = date => (date.getUTCDay() - weekStart() + 7) % 7;
 const iso = (date) => date.toISOString().split("T")[0];
 function dateOf(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000"))
@@ -64,14 +62,14 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
   }
   function move(value, event) {
     const date = dateOf(value);
-    const day = date.getUTCDay();
+    const column = weekdayColumn(date);
     const offsets = {
       ArrowLeft: -1,
       ArrowRight: 1,
       ArrowUp: -7,
       ArrowDown: 7,
-      Home: -((day + 6) % 7),
-      End: 6 - ((day + 6) % 7),
+      Home: -column,
+      End: 6 - column,
     };
     let next;
     if (Object.hasOwn(offsets, event.key))
@@ -96,7 +94,9 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
     setCursor(next);
   }
   const first = dateOf(month);
-  const start = first.getTime() - ((first.getUTCDay() + 6) % 7) * dayLength;
+  const start = first.getTime() - weekdayColumn(first) * dayLength;
+  const weekday = dateFormat({ weekday: "short", timeZone: "UTC" });
+  const accessibleDate = dateFormat({ dateStyle: "full", timeZone: "UTC" });
   const days = Array.from(
     { length: 42 },
     (_, index) => new Date(start + index * dayLength),
@@ -173,9 +173,9 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
               className="calendar-grid"
             >
               <div role="row">
-                {weekdays().map((day) => (
-                  <span role="columnheader" key={day}>
-                    {day}
+                {days.slice(0, 7).map((day) => (
+                  <span role="columnheader" key={iso(day)}>
+                    {weekday.format(day)}
                   </span>
                 ))}
               </div>
@@ -192,7 +192,7 @@ export function DateField({ label, value, onChange, min = "", max = "" }) {
                         <Button
                           variant={day === value ? "default" : "ghost"}
                           size="icon-sm"
-                          aria-label={day}
+                          aria-label={accessibleDate.format(date)}
                           aria-current={day === today ? "date" : undefined}
                           data-outside={day.slice(0, 7) !== month.slice(0, 7)}
                           tabIndex={day === cursor ? 0 : -1}

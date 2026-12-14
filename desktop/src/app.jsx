@@ -30,7 +30,7 @@ import { IconButton } from "../ui/IconButton";
 import { Logs } from "./logs-view";
 import { SettingsContent, SettingsPanel, Playstyles } from "./workspace";
 import { History } from "./history-view";
-import { Profile, gameModes, readProfile } from "./profile";
+import { Profile, gameModeLabel, gameModes, readProfile } from "./profile";
 import { Dropdown } from "./dropdown";
 import { errorMessage } from "./error-message";
 import { Calibration } from "./calibration";
@@ -47,7 +47,9 @@ import { DisplayNameForm, Welcome } from "./display-name";
 import { playerTag, queueMoveLimit, reorderByTrophies, standings, trophyPositions } from "../roster.cjs";
 import { palettes, themeOptions } from "../themes.cjs";
 import { createPreview, PreviewClock, interruptionPhases, resultPhases, sessionLabels, sessionSnapshot } from "./session-state";
-import { brawlerName, languageNames, msg, setLanguage, t } from "./i18n";
+import { LanguagePicker } from "./language-picker";
+import { sessionText, queueProgress } from "./i18n/session";
+import { applyLanguage, brawlerName, language, languages, loadLanguage, msg, systemLanguage, t } from "./i18n";
 
 const defaultProfile =
   'default_playstyle = "balanced"\n\n[[queue]]\nbrawler = ""\nmatches = 0\n';
@@ -106,8 +108,9 @@ function App() {
   const [hidden, setHidden] = useState(() => document.hidden);
   const background = minimized || hidden;
   const [theme, setTheme] = useState(null);
+  const [system, setSystem] = useState(systemLanguage);
   const [languagePreference, setLanguagePreference] = useState("");
-  const [activeLanguage, setActiveLanguage] = useState(() => setLanguage(""));
+  const activeLanguage = language();
   const [sidebarDancer, setSidebarDancer] = useState(false);
   const systemDark = useMedia("(prefers-color-scheme: dark)");
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
@@ -182,9 +185,10 @@ function App() {
   }
   function changeLanguage(preference) {
     task(async () => {
-      await api("setLanguage", { language: preference });
+      const catalog = await loadLanguage(preference, system,
+        resolved => api("setLanguage", { language: preference, resolved }));
+      applyLanguage(catalog);
       setLanguagePreference(preference);
-      setActiveLanguage(setLanguage(preference));
     });
   }
   function changeSidebarDancer(enabled) {
@@ -255,10 +259,18 @@ function App() {
   }
   useEffect(() => {
     api("init")
-      .then((v) => {
+      .then(async (v) => {
+        const preferred = systemLanguage(v.systemLanguages);
+        const preference = Object.hasOwn(languages, v.language) ? v.language : "";
+        try {
+          applyLanguage(await loadLanguage(preference, preferred, resolved => api("loadLanguage", { resolved })));
+          setLanguagePreference(preference);
+        } catch (error) {
+          failure(error);
+          setLanguagePreference("en");
+        }
+        setSystem(preferred);
         setTheme(themeOptions.includes(v.theme) ? v.theme : "dark");
-        setLanguagePreference(v.language ?? "");
-        setActiveLanguage(setLanguage(v.language));
         setSidebarDancer(v.sidebarDancer);
         setSerial(v.device);
         setAddress(v.deviceAddress);
@@ -291,8 +303,11 @@ function App() {
     api("theme", { preference: theme, resolved: resolvedTheme }).catch(failure);
   }, [theme, resolvedTheme, api]);
   useLayoutEffect(() => {
-    api("windowChrome", { light: lightChrome }).catch(failure);
-  }, [lightChrome, api]);
+    api("windowChrome", {
+      light: lightChrome,
+      labels: { minimize: t("Minimize"), maximize: t("Maximize"), restore: t("Restore"), close: t("Close") },
+    }).catch(failure);
+  }, [lightChrome, activeLanguage, api]);
   useLayoutEffect(() => {
     workspace.current = { profile, name };
     if (!hydrated.current) return;
@@ -492,8 +507,9 @@ function App() {
     document.addEventListener("keydown", handle);
     return () => document.removeEventListener("keydown", handle);
   }, []);
-  // activeLanguage: profile issues are translated text.
   const parsed = useMemo(() => readProfile(profile), [profile, activeLanguage]);
+  const profileName = name === "Default profile" ? t("Default profile")
+    : name === "Restored workspace" ? t("Restored workspace") : name;
   const draftQueue = useMemo(
     () => (parsed.error ? [] : (parsed.doc?.queue ?? [{}])),
     [parsed],
@@ -565,7 +581,7 @@ function App() {
   const queueEntry = status.phase === "returning-lobby"
     ? null : queue[status.active ? (status.queue_index ?? 0) : 0];
   const activeGameMode = status.active && status.game_mode !== "auto"
-    ? gameModes.find(([mode]) => mode === status.game_mode)?.[1]
+    ? gameModeLabel(status.game_mode)
     : null;
   const phaseLabel = status.active && sessionLabels.has(status.phase) ? t(sessionLabels.get(status.phase)) : null;
   const sessionLocked = busy || status.phase === "stopping";
@@ -576,7 +592,7 @@ function App() {
     ? t("Select {brawler} in Brawl Stars and return to the lobby.", { brawler: brawlerName(pendingSelection.brawler) })
     : status.failed || status.state === "Ready" || (status.active && status.phase === "selection")
       ? null
-      : status.state;
+      : sessionText(status.state);
   const sessionResult = !status.active && !starting && resultPhases.has(status.phase)
     ? sessionMessage : null;
   const dashboardNotice = status.active ? sessionMessage
@@ -751,7 +767,6 @@ function App() {
       {displayName === "" && <Welcome onSave={saveDisplayName} />}
       {displayName !== undefined && displayName !== "" && <div
         className="shell"
-        key={activeLanguage}
         aria-busy={busy || quitting}
         inert={quitting}
       >
@@ -798,7 +813,7 @@ function App() {
           {(error || (statusError && statusError !== dismissedStatusError)) && (
             <div className="workspace-error">
               <CircleAlert aria-hidden="true" />
-              <span role="alert">{error || statusError}</span>
+              <span role="alert">{sessionText(error || statusError)}</span>
               <IconButton
                 icon={X}
                 label={t("Dismiss error")}
@@ -1007,18 +1022,12 @@ function App() {
                         {t("Show sidebar dancer")}
                         {sidebarDancer && reducedMotion && <span className="muted">{t("Paused by reduced motion")}</span>}
                       </label>
-                    </section>
-                    <section className="box settings-card">
-                      <h2 id="appearance-language-label">{t("Language")}</h2>
-                      <div className="language-setting">
-                        <Dropdown
-                          label={t("Language")}
-                          value={languagePreference || "system"}
-                          options={[["system", t("System language")], ...languageNames]}
-                          disabled={busy}
-                          onChange={(value) => changeLanguage(value === "system" ? "" : value)}
-                        />
-                      </div>
+                      <LanguagePicker
+                        preference={languagePreference}
+                        system={system}
+                        disabled={busy}
+                        onChange={changeLanguage}
+                      />
                     </section>
                     <section className="box settings-card">
                       <h2 id="appearance-theme-label">{t("Theme")}</h2>
@@ -1069,7 +1078,8 @@ function App() {
                 )}
                 {settingsTab === "device" && (
                   <SettingsPanel
-                    {...{ parsed, busy, name, saved }}
+                    {...{ parsed, busy, saved }}
+                    name={profileName}
                     request={api}
                     setProfile={editProfile}
                     save={saveProfile}
@@ -1129,7 +1139,8 @@ function App() {
             />
           ) : page === "profile" ? (
             <Profile
-              {...{ profile, parsed, name, busy, editing, setEditing, editorFocus, selectEntry, saved }}
+              {...{ profile, parsed, busy, editing, setEditing, editorFocus, selectEntry, saved }}
+              name={profileName}
               raw={profileSource}
               setRaw={setProfileSource}
               finishEditing={() => editQueueEntry(null)}
@@ -1180,11 +1191,7 @@ function App() {
               active={Boolean(status.active)}
               busy={busy}
               activeIndex={status.queue_index}
-              progress={page === "session" && status.matches != null ? null :
-                status.trophies == null
-                  ? status.progress
-                  : t("{progress} ({count} trophies)", { progress: status.progress, count: status.trophies })
-              }
+              progress={page === "session" && status.matches != null ? null : queueProgress(status, queue.length)}
               issue={
                 !status.active &&
                 (parsed.error
@@ -1209,7 +1216,7 @@ function App() {
           onClose={() => setCloseError("")}
         >
           <div className="dialog-body">
-            <p role="alert">{closeError}</p>
+            <p role="alert">{sessionText(closeError)}</p>
             <div className="tools closing-actions">
               <Button variant="ghost" onClick={() => setCloseError("")}>
                 {t("Keep open")}

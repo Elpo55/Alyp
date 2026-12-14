@@ -21,7 +21,9 @@ async (session) => {
   };
   const fill = (input, value) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new InputEvent("input", {
+      bubbles: true, inputType: value ? "insertText" : "deleteContentBackward", data: value || null,
+    }));
   };
   const choose = async (selector, label) => {
     find(selector).click();
@@ -99,6 +101,52 @@ async (session) => {
     await until(() => field().value === size, "File name was not accepted");
     field().form.requestSubmit();
     await until(() => !find(".file-footer"), "Profile export failed");
+  };
+  const checkLanguages = async (api, firstRun) => {
+    const trigger = () => find(".language-setting button");
+    const search = () => find(".language-search input");
+    const open = async () => {
+      trigger().click();
+      await until(() => search() && document.activeElement === search(), "Language search did not get focus");
+      check(search().value === "", "Previous language search still present");
+      const box = find(".language-popup").getBoundingClientRect();
+      check(box.top >= -1 && box.bottom <= innerHeight + 1, "Language picker outside window");
+      const flags = [...document.querySelectorAll(".language-item .language-flag")];
+      check(flags.length === document.querySelectorAll(".language-item").length && flags.length > 1, "Missing language flags");
+      await Promise.all(flags.map(flag => flag.decode()));
+    };
+    const change = async (query, label, code) => {
+      await open();
+      fill(search(), query);
+      const choice = () => find(".language-item > span");
+      await until(() => choice()?.textContent === label, "Missing language " + label);
+      if (code === "fr") {
+        await until(() => choice()?.parentElement.hasAttribute("data-highlighted"), "First language not highlighted");
+        search().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      } else {
+        choice().click();
+      }
+      await until(() => !search() && !trigger().disabled, "Language menu still open");
+      if (code) await until(() => document.documentElement.lang === code, "Language not applied: " + code);
+      check(find(".language-setting .language-flag").src.endsWith("/" + document.documentElement.lang + ".svg"), "Wrong flag");
+      check((await api("init")).language === code, "Language was not saved: " + code);
+    };
+    const initial = document.documentElement.lang;
+    if (firstRun) await change("english", "English", "en");
+    const name = find("#display-name");
+    fill(name, "Unsaved");
+    await open();
+    fill(search(), "zzzzzz");
+    await until(() => find(".language-empty")?.textContent === "No languages found.", "Missing empty result");
+    search().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await until(() => !search(), "Cannot dismiss language picker");
+    await change("francais", "Français", "fr");
+    check(find("#language-label").textContent === "Langue", "Settings stayed in English");
+    check(find("#display-name").value === "Unsaved", "Language change discarded a draft");
+    await change("auto", "Langue du système", "");
+    if (firstRun) check(document.documentElement.lang === initial, "System language not restored");
+    await change("english", "English", "en");
+    fill(name, "Alex");
   };
   const checkSession = async (navigate, api) => {
     await navigate("Debug");
@@ -197,12 +245,8 @@ async (session) => {
     check(document.styleSheets.length > 0, "Stylesheet missing");
     const api = window.alyp.request;
     const init = await api("init");
-    // Labels below are English: pin the language, whatever the system locale.
-    if (init.language !== "en") {
-      await api("setLanguage", { language: "en" });
-      location.reload();
-      return;
-    }
+    check(Array.isArray(init.systemLanguages), "Missing system languages");
+    check(init.language === (init.displayName ? "en" : ""), "Language preference not restored");
     if (!init.displayName) {
       await until(() => document.querySelector(".welcome input"), "Welcome screen did not load");
       const input = document.getElementById("display-name");
@@ -215,6 +259,13 @@ async (session) => {
     const navigation = "#app-sidebar [data-slot=sidebar-menu-button]";
     const labels = Array.from(document.querySelectorAll(navigation));
     check(labels.length === 8, "Unexpected navigation");
+    if (!init.displayName) {
+      labels.at(-1).click();
+      await until(() => find(".settings-tabs button"), "Settings not accessible on first launch");
+      find(".settings-tabs button").click();
+      await until(() => find(".language-setting button"), "Missing language setting");
+      await checkLanguages(api, true);
+    }
     await Promise.all([...document.images].filter((img) => img.loading !== "lazy").map((img) => img.decode()));
     const navigate = async (label) => {
       const button = byName(navigation, label);
@@ -293,6 +344,7 @@ async (session) => {
     };
     await checkCalibration(navigate, api, session ? "wide" : init.displayName ? "compact" : "normal");
     await appearance();
+    if (init.displayName) await checkLanguages(api, false);
     const dancer = find(".personalization-card [role=checkbox]");
     check(dancer, "Dancer option missing");
     if (init.sidebarDancer) dancer.click();

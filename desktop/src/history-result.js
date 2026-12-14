@@ -1,4 +1,4 @@
-import { msg, t } from "./i18n/index.js";
+import { formatNumber, msg, t } from "./i18n/index.js";
 
 const outcomes = new Map([
   ["win", { label: msg("Win"), outcome: "win" }],
@@ -22,7 +22,7 @@ export function trophyChange(trophies, details) {
   const confirmed = Number.isSafeInteger(trophies?.before) && Number.isSafeInteger(trophies?.after);
   const amount = confirmed ? trophies.after - trophies.before : details?.trophy_delta;
   if (!Number.isSafeInteger(amount)) return null;
-  const signed = amount > 0 ? "+" + amount : String(amount);
+  const signed = formatNumber(amount, { signDisplay: "exceptZero" });
   return {
     label: confirmed ? signed : "≈" + signed,
     description: confirmed

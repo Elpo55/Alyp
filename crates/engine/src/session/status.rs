@@ -2,6 +2,7 @@ use super::preview::{Picture, Preview};
 use crate::{
     cancel::{Cancel, now},
     history::{events::EventWriter, matches::Goal},
+    i18n::Language,
     menu::Selection,
     recording,
     settings::{Entry, MENU_MAX_AGE, Settings},
@@ -21,6 +22,10 @@ use uuid::Uuid;
 const PAGE: usize = 16;
 
 pub(super) fn queue_text(entries: &[Entry], page: usize) -> Result<String> {
+    queue_in(entries, page, Language::default())
+}
+
+pub(super) fn queue_in(entries: &[Entry], page: usize, language: Language) -> Result<String> {
     let total = entries.len().div_ceil(PAGE).max(1);
     ensure!(
         (1..=total).contains(&page),
@@ -28,7 +33,10 @@ pub(super) fn queue_text(entries: &[Entry], page: usize) -> Result<String> {
     );
     let mut lines = Vec::new();
     if total > 1 {
-        lines.push(format!("Page {page} of {total}"));
+        lines.push(language.render(
+            "Page {page} of {total}",
+            &[("page", &page.to_string()), ("total", &total.to_string())],
+        ));
     }
     for (i, e) in entries
         .iter()
@@ -37,14 +45,19 @@ pub(super) fn queue_text(entries: &[Entry], page: usize) -> Result<String> {
         .take(PAGE)
     {
         let name = if e.brawler.is_empty() {
-            "Current selection"
+            language.text("Current selection")
         } else {
-            &e.brawler
+            language.brawler(&e.brawler)
         };
-        lines.push(format!("{}. {name} ({})", i + 1, e.style));
+        let style = if language.code() == "en" {
+            &e.style
+        } else {
+            language.playstyle(&e.style)
+        };
+        lines.push(format!("{}. {name} ({style})", i + 1));
     }
     Ok(if lines.is_empty() {
-        "The queue is empty.".into()
+        language.text("The queue is empty.").into()
     } else {
         lines.join("\n")
     })

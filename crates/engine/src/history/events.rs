@@ -1,5 +1,5 @@
 use super::{cells, open, optional_int, string};
-use crate::settings::fold_case;
+use crate::{i18n::Language, settings::fold_case};
 use anyhow::{Result, ensure};
 use chrono::{SecondsFormat, Utc};
 use parking_lot::Mutex;
@@ -31,6 +31,7 @@ pub(super) fn rows(
     data: &Value,
     limit: usize,
     include_id: bool,
+    language: Language,
 ) -> Result<Vec<Vec<Value>>> {
     let search = string(data, "search", "")?;
     let level = string(data, "level", "all")?;
@@ -45,8 +46,9 @@ pub(super) fn rows(
         values.push(id.into());
     }
     if !search.trim().is_empty() {
-        clauses.push("event_contains(message,?)");
+        clauses.push("event_contains(message,?,?)");
         values.push(fold_case(search.trim()).into());
+        values.push(language.code().to_owned().into());
     }
     if level != "all" {
         clauses.push("level=?");
@@ -65,14 +67,21 @@ pub(super) fn rows(
     Ok(db
         .prepare_cached(&sql)?
         .query_map(params_from_iter(values), |r| {
-            cells(r, 6 + usize::from(include_id))
+            let mut row = cells(r, 6 + usize::from(include_id))?;
+            if let Some(raw) = row[4].as_str() {
+                let text = language.event(raw);
+                if text != raw {
+                    row[4] = Value::String(text.into_owned());
+                }
+            }
+            Ok(row)
         })?
         .collect::<Result<_, _>>()?)
 }
 
-pub fn query(db: &Connection, data: &Value) -> Result<Value> {
+pub fn query(db: &Connection, data: &Value, language: Language) -> Result<Value> {
     if data.get("revision").is_none() {
-        return Ok(json!(rows(db, data, 200, false)?));
+        return Ok(json!(rows(db, data, 200, false, language)?));
     }
     let latest: i64 = db
         .prepare_cached("SELECT coalesce(max(id),0) FROM session_events")?
@@ -81,9 +90,9 @@ pub fn query(db: &Connection, data: &Value) -> Result<Value> {
         return Ok(json!({"revision":latest}));
     }
     if data.get("before").is_none() {
-        return Ok(json!({"revision":latest,"rows":rows(db,data,200,false)?}));
+        return Ok(json!({"revision":latest,"rows":rows(db,data,200,false,language)?}));
     }
-    let mut items = rows(db, data, 201, true)?;
+    let mut items = rows(db, data, 201, true, language)?;
     let older = if items.len() > 200 {
         items.truncate(200);
         items[199][6].clone()
@@ -243,6 +252,44 @@ fn write_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{history::History, i18n::Locale};
+
+    #[test]
+    fn language_changes_preserve_raw_events_search_and_export() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let db = open(dir.path())?;
+        db.execute_batch(
+            "INSERT INTO session_events(message,level) VALUES
+            ('Reading menu','info'),('Verifying CROW','info'),('Unrecognized {detail}','error')",
+        )?;
+        let language = Locale::default();
+        let history = History::new(dir.path().into(), language.clone());
+        let all = json!({"revision":null, "before":null, "include_id":true});
+        let initial = history.request("events", &all)?;
+        assert_eq!(initial["rows"][2][4], "Reading menu");
+        language.set(Language::from_code("fr").unwrap());
+        let translated = history.request("events", &all)?;
+        assert_eq!(translated["rows"][2][4], "Lecture du menu");
+        assert_eq!(translated["rows"][0][4], "Unrecognized {detail}");
+        for search in ["CORBAC", "crow"] {
+            let result = history.request(
+                "events",
+                &json!({"search":search,"level":"info","before":3}),
+            )?;
+            assert_eq!(result.as_array().unwrap().len(), 1);
+            assert!(result[0][4].as_str().unwrap().contains("Corbac"));
+        }
+        let file = dir.path().join("log.json");
+        history.request("exportLogs", &json!({"path":file}))?;
+        let exported: Value = serde_json::from_slice(&std::fs::read(file)?)?;
+        assert!(exported[0].get("original").is_none());
+        assert_eq!(exported[2]["original"], "Reading menu");
+        assert_eq!(exported[2]["message"], "Lecture du menu");
+        language.set(Language::default());
+        assert_eq!(history.request("events", &all)?, initial);
+        Ok(())
+    }
+
     #[test]
     fn search_keeps_unicode_folding_and_literal_wildcards() -> Result<()> {
         let folder = tempfile::tempdir()?;
@@ -256,7 +303,11 @@ mod tests {
             ("STRASSE", "Straße"),
             ("DÉB", "Début"),
         ] {
-            let result = query(&db, &json!({"search":search,"revision":null}))?;
+            let result = query(
+                &db,
+                &json!({"search":search,"revision":null}),
+                Language::default(),
+            )?;
             let items = result["rows"].as_array().unwrap();
             assert_eq!(items.len(), 1);
             assert_eq!(items[0][4], message);
@@ -277,17 +328,19 @@ mod tests {
         let batch = query(
             &db,
             &json!({"revision":null,"before":null,"include_id":true}),
+            Language::default(),
         )?;
         assert_eq!(batch["revision"], 205);
         assert_eq!(batch["older"], 6);
         assert_eq!(batch["rows"][0][4], "Entry 204");
         assert_eq!(
-            query(&db, &json!({"revision":205}))?,
+            query(&db, &json!({"revision":205}), Language::default())?,
             json!({"revision":205})
         );
         let older = query(
             &db,
             &json!({"revision":null,"before":6,"level":"error","search":"ENTRY"}),
+            Language::default(),
         )?;
         assert_eq!(older["rows"][0][4], "Entry 0");
         assert_eq!(older["rows"][0].as_array().unwrap().len(), 6);

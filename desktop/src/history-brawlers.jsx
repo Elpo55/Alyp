@@ -3,7 +3,7 @@ import { Gamepad2 } from "lucide-react";
 import { brawlersByKey } from "./brawler-catalog";
 import { rosterKey } from "../roster.cjs";
 import { recordedDuration, recordedTime } from "./history-time";
-import { brawlerName, t, tx } from "./i18n";
+import { brawlerName, formatNumber, t, tx } from "./i18n";
 
 export function BrawlerHistory({ groups }) {
   return (
@@ -26,13 +26,13 @@ export function BrawlerHistory({ groups }) {
               </div>
               <dl>
                 {[
-                  [t("Matches"), group.matches],
-                  [t("Wins"), group.wins],
-                  [t("Losses"), group.losses],
+                  [t("Matches"), formatNumber(group.matches)],
+                  [t("Wins"), formatNumber(group.wins)],
+                  [t("Losses"), formatNumber(group.losses)],
                   [
                     t("Win rate"),
                     decided
-                      ? Math.round((100 * group.wins) / decided) + "%"
+                      ? formatNumber(group.wins / decided, { style: "percent" })
                       : "—",
                   ],
                 ].map(([label, value]) => (

@@ -3,6 +3,7 @@ import { ChevronDown, Download, Monitor, Pause, Play } from "lucide-react";
 import { Button } from "../ui/Button";
 import { DeviceBenchmark } from "./device-benchmark";
 import { t } from "./i18n";
+import { sessionText } from "./i18n/session";
 
 export function Debug({ serial, profile, openDashboard, preview, frozen, setFrozen, status: session, statusError, task, api, showTimings, setShowTimings }) {
   const { image, status } = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
@@ -54,12 +55,14 @@ export function Debug({ serial, profile, openDashboard, preview, frozen, setFroz
     }, 1000);
     return () => clearInterval(timer);
   }, [live, current.queue_revision]);
+  const state = sessionText(current.state);
+  const delivery = sessionText(current.delivery);
   const interruption = statusError ? t("Waiting for the session engine…")
     : current.paused ? t("Session paused")
     : current.frame_stale ? t("Waiting for a fresh Android frame")
-    : !current.selection && current.state;
+    : !current.selection && state;
   const details = timings && showTimings ? [
-    [t("Delivery"), current.delivery],
+    [t("Delivery"), delivery],
     [t("Capture"), { video: "H.264", snapshot: "PNG" }[timings.capture]],
     [t("Resolution"), timings.capture_size?.join(" × ")],
     [t("Inference"), timings.provider?.replace("ExecutionProvider", "")],
@@ -89,7 +92,7 @@ export function Debug({ serial, profile, openDashboard, preview, frozen, setFroz
       <figure className="debug-capture">
         <figcaption>
           <strong>{image ? name : t("Game preview")}</strong>
-          {image && (statusError || current.active) && <span role="status">{live || frozen ? current.state : interruption}</span>}
+          {image && (statusError || current.active) && <span role="status">{live || frozen ? state : interruption}</span>}
         </figcaption>
         <div className="debug-stage">
           {image ? (
@@ -131,7 +134,7 @@ export function Debug({ serial, profile, openDashboard, preview, frozen, setFroz
                 </div>)}
               </dl>
             )}
-            {!timings && current.delivery && <span>{current.delivery}</span>}
+            {!timings && delivery && <span>{delivery}</span>}
           </footer>
         )}
       </figure>

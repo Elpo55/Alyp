@@ -1,19 +1,28 @@
+use alyp_engine::i18n::Locale;
 use parking_lot::Mutex;
 use serde_json::Value;
 use std::collections::VecDeque;
 
-const TITLE: &str = "Goal reached";
-
 #[derive(Default)]
-pub struct Notifications(Mutex<VecDeque<String>>);
+pub struct Notifications {
+    seen: Mutex<VecDeque<String>>,
+    language: Locale,
+}
 
 struct Goal {
+    title: &'static str,
     #[cfg(target_os = "macos")]
     id: String,
     body: String,
 }
 
 impl Notifications {
+    pub fn new(language: Locale) -> Self {
+        Self {
+            language,
+            ..Default::default()
+        }
+    }
     fn pending(status: &Value) -> &[Value] {
         if status["notify_goals"] == true
             && let Some(goals) = status["goals"].as_array()
@@ -27,7 +36,8 @@ impl Notifications {
         if goals.is_empty() {
             return Vec::new();
         }
-        let mut seen = self.0.lock();
+        let mut seen = self.seen.lock();
+        let language = self.language.get();
         goals
             .iter()
             .filter_map(|goal| {
@@ -45,7 +55,8 @@ impl Notifications {
                 Some(Goal {
                     #[cfg(target_os = "macos")]
                     id: id.to_owned(),
-                    body: alyp_engine::history::matches::goal_message(name, metric, target),
+                    title: language.text("Goal reached"),
+                    body: language.goal(name, metric, target),
                 })
             })
             .collect()
@@ -78,7 +89,7 @@ fn send(goal: Goal) -> anyhow::Result<()> {
     if key.get_string("DisplayName").as_deref().ok() != Some("Alyp") {
         key.set_string("DisplayName", "Alyp")?;
     }
-    Toast::new(APP).title(TITLE).text1(&goal.body).show()?;
+    Toast::new(APP).title(goal.title).text1(&goal.body).show()?;
     Ok(())
 }
 
@@ -100,7 +111,7 @@ fn send(goal: Goal) -> anyhow::Result<()> {
             return;
         }
         let content = UNMutableNotificationContent::new();
-        content.setTitle(&NSString::from_str(TITLE));
+        content.setTitle(&NSString::from_str(goal.title));
         content.setBody(&NSString::from_str(&goal.body));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &NSString::from_str(&goal.id),
@@ -121,7 +132,7 @@ fn send(goal: Goal) -> anyhow::Result<()> {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn send(goal: Goal) -> anyhow::Result<()> {
     notify_rust::Notification::new()
-        .summary(TITLE)
+        .summary(goal.title)
         .body(&goal.body)
         .appname("Alyp")
         .show()?;
@@ -132,6 +143,23 @@ fn send(goal: Goal) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn new_goals_use_the_selected_language_without_replaying_old_goals() {
+        let language = Locale::default();
+        let queue = Notifications::new(language.clone());
+        let mut goal = json!({"id":"first","brawler":"CROW","target":1,"metric":"wins"});
+        assert_eq!(
+            queue.new_goals(std::slice::from_ref(&goal))[0].title,
+            "Goal reached"
+        );
+        language.set(alyp_engine::i18n::Language::from_code("fr").unwrap());
+        assert!(queue.new_goals(std::slice::from_ref(&goal)).is_empty());
+        goal["id"] = "second".into();
+        let goals = queue.new_goals(&[goal]);
+        assert_eq!(goals[0].title, "Objectif atteint");
+        assert_eq!(goals[0].body, "Corbac (1 victoire)");
+    }
 
     #[test]
     fn only_announces_each_goal_once_after_opt_in() {

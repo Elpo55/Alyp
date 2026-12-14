@@ -1,4 +1,4 @@
-import { dateFormat, language, t } from "./i18n/index.js";
+import { dateFormat, formatDuration, t } from "./i18n/index.js";
 
 const format = () => dateFormat({
   year: "numeric",
@@ -34,11 +34,5 @@ export function recordedDuration(seconds) {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const remainder = total % 60;
-  if (typeof Intl.DurationFormat === "function") {
-    return new Intl.DurationFormat(language(), { style: "narrow" })
-      .format({ hours, minutes, seconds: remainder });
-  }
-  return [hours && `${hours}h`, minutes && `${minutes}m`, remainder && `${remainder}s`]
-    .filter(Boolean)
-    .join(" ");
+  return formatDuration({ hours, minutes, seconds: remainder });
 }

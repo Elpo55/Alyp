@@ -77,7 +77,7 @@ pub(super) fn bot(root: &Path, platform: &str) -> Result<Arc<Bot>> {
         paths,
         config,
         status,
-        control: Control::new(controller, Some(profile), Arc::default()),
+        control: Control::new(controller, Some(profile), Arc::default(), Locale::default()),
     }))
 }
 
@@ -110,5 +110,10 @@ async fn queue_uses_the_current_profile_and_pages_are_validated() -> Result<()> 
     assert_eq!(first.text, "1. Shelly (balanced)");
     let invalid = bot.control.command(commands::Action::Queue(2)).await;
     assert_eq!(invalid.text, "Choose a queue page between 1 and 1.");
+    bot.control.language.set(Language::from_code("fr").unwrap());
+    let first = bot.control.command(commands::Action::Queue(1)).await;
+    assert_eq!(first.text, "1. Shelly (Équilibré)");
+    let invalid = bot.control.command(commands::Action::Queue(0)).await;
+    assert_eq!(invalid.text, "Choisissez une page entre 1 et 1.");
     Ok(())
 }

@@ -6,7 +6,12 @@ mod telegram;
 #[cfg(test)]
 mod tests;
 
-use crate::{paths::Paths, session::Controller, settings::Settings};
+use crate::{
+    i18n::{Language, Locale},
+    paths::Paths,
+    session::Controller,
+    settings::Settings,
+};
 use anyhow::{Context, Result, bail, ensure};
 use commands::Control;
 use parking_lot::{Mutex, RwLock};
@@ -164,7 +169,7 @@ impl Status {
             result[format!("{name}Device")] = self.device.clone().into();
         }
         if self.connection == "Connected" {
-            let warning = format!("{} {}", self.history_error, self.alert);
+            let warning = format!("{}\n{}", self.history_error, self.alert);
             if !warning.trim().is_empty() {
                 result[format!("{name}Alert")] = warning.trim().into();
             }
@@ -219,13 +224,14 @@ impl Job {
         config: Config,
         controller: Controller,
         profile: Option<Profile>,
+        language: Locale,
     ) -> Result<Self> {
         let state = Arc::new(Mutex::new(Status::new(
             controller.serial().to_owned(),
             &config,
         )));
         let stopping = Arc::new(AtomicBool::new(false));
-        let control = Control::new(controller, profile, stopping.clone());
+        let control = Control::new(controller, profile, stopping.clone(), language);
         let bot = Arc::new(Bot {
             config,
             control,
@@ -291,6 +297,7 @@ impl Bots {
         cmd: &str,
         data: &Value,
         profile: &Profile,
+        language: &Locale,
     ) -> Result<Value> {
         ensure!(!self.closed, "This controller is closed.");
         if cmd != "bots" {
@@ -318,7 +325,13 @@ impl Bots {
                 *profile.write() = Arc::from(raw);
                 self.jobs.insert(
                     platform,
-                    Job::start(paths.clone(), config, controller, Some(profile.clone()))?,
+                    Job::start(
+                        paths.clone(),
+                        config,
+                        controller,
+                        Some(profile.clone()),
+                        language.clone(),
+                    )?,
                 );
             }
         }
@@ -328,8 +341,10 @@ impl Bots {
             let state = job.state.lock();
             state.show(&mut result, platform.name(), running, job.cancel.is_none());
             if !running
-                && !matches!(state.connection, "Stopped" | "Offline mode is enabled.")
-                && job.handle.is_finished()
+                && matches!(
+                    state.connection,
+                    "Connecting" | "Connected" | "Reconnecting"
+                )
                 && !job.stopping.load(Ordering::Acquire)
             {
                 result[platform.name()] = GENERIC.into();
@@ -355,21 +370,40 @@ impl Drop for Bots {
     }
 }
 
-pub fn serve(name: &str, paths: &Paths, device: Option<&str>, settings: Settings) -> Result<()> {
+pub fn serve(
+    name: &str,
+    paths: &Paths,
+    language: Language,
+    device: Option<&str>,
+    settings: Settings,
+) -> Result<()> {
     let platform = Platform::parse(name)?;
     let value = |key: &str| {
         std::env::var(format!("ALYP_{}_{key}", name.to_ascii_uppercase())).unwrap_or_default()
     };
     let data = json!({"owner":value("USER"),"guild":value("GUILD"),"token":value("TOKEN")});
-    let config = Config::parse(platform, &data, true)?;
+    let config = Config::parse(platform, &data, true)
+        .map_err(|error| anyhow::anyhow!(language.event(&error.to_string()).into_owned()))?;
     if config.owner.is_empty() {
-        println!("Send /id in a private chat, set ALYP_TELEGRAM_USER and restart.");
+        println!(
+            "{}",
+            language.text("Send /id in a private chat, set ALYP_TELEGRAM_USER and restart.")
+        );
     }
-    let controller = Controller::new(paths.clone(), device, settings)?;
-    let job = Job::start(paths.clone(), config, controller, None)?;
+    let controller = Controller::new(paths.clone(), device, settings)
+        .map_err(|error| anyhow::anyhow!(language.event(&error.to_string()).into_owned()))?;
+    let job = Job::start(
+        paths.clone(),
+        config,
+        controller,
+        None,
+        Locale::new(language),
+    )?;
     let state = job.state.clone();
-    job.handle.join().map_err(|_| anyhow::anyhow!(GENERIC))?;
+    job.handle
+        .join()
+        .map_err(|_| anyhow::anyhow!(language.text(GENERIC)))?;
     let result = state.lock().connection;
-    ensure!(result == "Stopped", "{result}");
+    ensure!(result == "Stopped", "{}", language.text(result));
     Ok(())
 }

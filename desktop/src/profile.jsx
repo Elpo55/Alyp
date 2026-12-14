@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 
-import { brawlersByKey } from "./brawler-catalog";
+import { brawlersByKey, canonicalBrawler } from "./brawler-catalog";
 import { assignedStyle, assignStyle, styleName, styleOptions, styleRules, withStyleRules } from "./playstyle-rules";
 import { BrawlerPicker } from "./brawler-picker";
 import { useScrollEdges } from "./scroll-edges";
@@ -23,7 +23,7 @@ import { Checkbox } from "../ui/Checkbox";
 import { Disclosure } from "./disclosure";
 import { NumberSetting } from "./number-setting";
 import { hasQueueTarget, playerTag, queueMoveLimit, rosterKey, validTag } from "../roster.cjs";
-import { msg, t } from "./i18n";
+import { brawlerName, msg, t } from "./i18n";
 
 const trioShowdown = "trio_showdown";
 const defaultAbilities = ["super", "gadget", "hypercharge"];
@@ -42,7 +42,6 @@ function isDefaultEntry(row) {
     return Object.hasOwn(defaultEntry, key) && value === defaultEntry[key];
   });
 }
-// Labels are translated where displayed.
 export const gameModes = [
   ["auto", msg("Automatic")],
   ["brawl_ball", msg("Brawl Ball")],
@@ -50,6 +49,12 @@ export const gameModes = [
   ["duo_showdown", msg("Duo Showdown")],
   [trioShowdown, msg("Trio Showdown")],
 ];
+
+export function gameModeLabel(mode) {
+  const entry = gameModes.find(([key]) => key === mode);
+  return entry ? t(entry[1]) : mode;
+}
+
 export const customActions = [
   ["objectives", msg("Collect objectives")],
   ["opponents", msg("Approach opponents")],
@@ -333,6 +338,23 @@ export function Profile({
   );
 }
 
+function BrawlerNameField({ name, onChange }) {
+  const [draft, setDraft] = React.useState(null);
+  return (
+    <input
+      placeholder={t("Current brawler")}
+      aria-label={t("Brawler")}
+      value={draft ?? brawlerName(name) ?? ""}
+      onBlur={() => setDraft(null)}
+      onChange={event => {
+        const value = event.target.value;
+        setDraft(value);
+        onChange(canonicalBrawler(value));
+      }}
+    />
+  );
+}
+
 function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove, finishEditing, disabled }) {
   const [editor, edges] = useScrollEdges(editing);
   React.useLayoutEffect(() => {
@@ -394,12 +416,7 @@ function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove
         </Button>
       </div>
       <div className="tools editor-name">
-        <input
-          placeholder={t("Current brawler")}
-          aria-label={t("Brawler")}
-          value={selected.brawler ?? ""}
-          onChange={(e) => field("brawler", e.target.value)}
-        />
+        <BrawlerNameField key={editing} name={selected.brawler} onChange={name => field("brawler", name)} />
 
         <Button
           variant="ghost"

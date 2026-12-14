@@ -7,6 +7,7 @@ mod trophies;
 
 use crate::{
     files,
+    i18n::{Language, Locale},
     settings::{catalog_name, fold_case},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -111,10 +112,15 @@ pub fn open(folder: &Path) -> Result<Connection> {
         let name = ctx.get_raw(0).as_str().unwrap_or_default();
         Ok(fold_case(catalog_name(name)))
     })?;
-    db.create_scalar_function("event_contains", 2, flags, |ctx| {
+    db.create_scalar_function("event_contains", 3, flags, |ctx| {
         let message = ctx.get_raw(0).as_str().unwrap_or_default();
         let needle = ctx.get_raw(1).as_str().unwrap_or_default();
-        Ok(events::contains(message, needle))
+        if events::contains(message, needle) {
+            return Ok(true);
+        }
+        let code = ctx.get_raw(2).as_str().unwrap_or_default();
+        let translated = Language::from_code(code).unwrap_or_default().event(message);
+        Ok(translated != message && events::contains(&translated, needle))
     })?;
     Ok(db)
 }
@@ -193,13 +199,15 @@ struct Reader {
 
 pub struct History {
     folder: PathBuf,
+    language: Locale,
     reader: Mutex<Option<Reader>>,
 }
 
 impl History {
-    pub fn new(folder: PathBuf) -> Self {
+    pub fn new(folder: PathBuf, language: Locale) -> Self {
         Self {
             folder,
+            language,
             reader: Mutex::new(None),
         }
     }
@@ -221,12 +229,17 @@ impl History {
             );
         }
         if matches!(cmd, "exportHistory" | "exportLogs") {
-            return exchange::export(db, cmd, data["path"].as_str().map(Path::new));
+            return exchange::export(
+                db,
+                cmd,
+                data["path"].as_str().map(Path::new),
+                self.language.get(),
+            );
         }
         let tx = db.transaction()?;
         let reply = match cmd {
             "historyPage" => queries::page(&tx, data, summary),
-            "events" => events::query(&tx, data),
+            "events" => events::query(&tx, data, self.language.get()),
             "trophyHistory" => trophies::query(&tx, data),
             _ => bail!("Unknown command"),
         }?;
@@ -337,7 +350,7 @@ mod tests {
                 (5, '', 'win', null, '2026-03-05', 2);
             INSERT INTO run_accounts VALUES ('a','QQQ'),('b','PPP');",
         )?;
-        let history = History::new(folder);
+        let history = History::new(folder, Locale::default());
         let page = |data: Value| history.request("historyPage", &data);
         assert_eq!(page(json!({}))?["total"], 5);
         let groups = page(json!({"view":"brawlers", "limit":1}))?;
@@ -353,6 +366,15 @@ mod tests {
         assert_eq!(names["groups"][0]["name"], "R-T");
         assert_eq!(names["groups"][0]["matches"], 2);
         assert_eq!(names["groups"][0]["seconds"], 16.0);
+        let localized = page(json!({
+            "view":"brawlers", "sort":"name", "limit":1, "name_order":["R-T","Bull"]
+        }))?;
+        assert_eq!(localized["groups"][0]["name"], "R-T");
+        let aliases = page(json!({"name":"Булл", "name_matches":["Bull"]}))?;
+        assert_eq!(aliases["total"], 1);
+        let aliases = page(json!({"name":"Р-Т", "name_matches":["R-T"]}))?;
+        assert_eq!(aliases["total"], 2);
+        assert!(page(json!({"name":"a", "name_matches":["unknown-name"]})).is_err());
         assert_eq!(page(json!({"view":"sessions"}))?["row_total"], 3);
         let filter = json!({"view":"brawlers","account":"QQQ","snapshot":5});
         assert_eq!(page(filter.clone())?["total"], 2);

@@ -5,7 +5,7 @@ import { Checkbox } from "../ui/Checkbox";
 import { PanelState } from "./panel-state";
 import { Dropdown } from "./dropdown";
 import { errorMessage as message } from "./error-message";
-import { msg, t, tx } from "./i18n";
+import { msg, runtimeText, t, tx } from "./i18n";
 
 const alertOptions = [
   ["goal_alerts", "AlertsEnabled", msg("Goal alerts by direct message")],
@@ -17,7 +17,6 @@ const alertOptions = [
 ];
 
 const liveStates = new Set(["Connecting", "Connected", "Reconnecting", "Stopping"]);
-// Bot states arrive in English from the host; known ones are translated for display.
 const stateLabels = new Map([
   ["Connecting", msg("Connecting")],
   ["Connected", msg("Connected")],
@@ -272,11 +271,11 @@ export function Integrations({ chooseDevice, request, serial, profile, minimized
                 </div>
                 {states?.[id + "Alert"] && (
                   <p className="error" role="alert">
-                    {states[id + "Alert"]}
+                    {states[id + "Alert"].split("\n").map(runtimeText).join(" ")}
                   </p>
                 )}
                 <div className="tools spread">
-                  <span role="status">{stateLabels.has(state) ? t(stateLabels.get(state)) : state}</span>
+                  <span role="status">{stateLabels.has(state) ? t(stateLabels.get(state)) : runtimeText(state)}</span>
                   <Button
                     type="submit"
                     disabled={

@@ -13,13 +13,10 @@ import { PanelState } from "./panel-state";
 import { errorMessage } from "./error-message";
 import { recordedDuration, recordedTime, tableTime } from "./history-time";
 import { matchResult, trophyChange } from "./history-result";
-import { brawlersByKey } from "./brawler-catalog";
+import { brawlersByKey, historyNames } from "./brawler-catalog";
 import { rosterKey } from "../roster.cjs";
-import { gameModes } from "./profile";
+import { gameModeLabel } from "./profile";
 import { brawlerName, formatNumber, t } from "./i18n";
-
-const gameModeLabels = new Map(gameModes);
-const gameModeNames = { get: mode => gameModeLabels.has(mode) ? t(gameModeLabels.get(mode)) : undefined };
 
 function MatchDetails({ match, onClose, finalFocus }) {
   const { details = {}, trophies } = match;
@@ -44,7 +41,7 @@ function MatchDetails({ match, onClose, finalFocus }) {
         {facts.filter(([, value]) => value != null && value !== "").map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{value}</dd>
+            <dd>{typeof value === "number" ? formatNumber(value) : value}</dd>
           </div>
         ))}
       </dl>
@@ -85,6 +82,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
       try {
         const result = await request("historyPage", {
           ...filters,
+          ...historyNames(filters),
           page,
           limit: filters.view === "matches" ? 50 : 24,
           snapshot: snapshot.current,
@@ -256,7 +254,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
                   onChange={(value) => filter("game_mode", value)}
                   options={[
                     ["all", t("All game modes")],
-                    ...(data?.game_modes ?? []).map((mode) => [mode, gameModeNames.get(mode) ?? mode]),
+                    ...(data?.game_modes ?? []).map((mode) => [mode, gameModeLabel(mode)]),
                     ["unrecorded", t("Unrecorded")],
                   ]}
                 />
@@ -368,7 +366,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
                         {showChanges && <td className="match-change" data-sign={change?.direction}>
                           {change ? <span title={change.description} aria-label={change.description}>{change.label}</span> : "—"}
                         </td>}
-                        {showGameModes && <td>{gameModeNames.get(gameMode) || "—"}</td>}
+                        {showGameModes && <td>{gameModeLabel(gameMode) || "—"}</td>}
                         <td>{recordedDuration(seconds) ?? "—"}</td>
                       </tr>
                     );

@@ -137,7 +137,10 @@ impl Desktop {
         }
         let mut result = self.host.request(cmd, args)?;
         match cmd {
-            "init" => result["minimized"] = window.is_minimized()?.into(),
+            "init" => {
+                result["minimized"] = window.is_minimized()?.into();
+                result["systemLanguages"] = crate::language::preferred().into();
+            }
             "calibrate" if self.exit_after_calibration => window.close()?,
             _ => {}
         }

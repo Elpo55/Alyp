@@ -31,7 +31,6 @@ const errorText = (error) => {
   const known = messages[message.split(":")[0]];
   return known ? t(known) : message;
 };
-// Dialog titles, file types and folder names arrive in English from the host (picker.rs, window.rs).
 const hostText = new Set([
   msg("Load queue"), msg("Open profile"), msg("Open screenshot"), msg("Export profile"),
   msg("Export JPEG"), msg("Import playstyle"), msg("Import Pyla history"),

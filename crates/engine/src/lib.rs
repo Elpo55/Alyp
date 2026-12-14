@@ -8,6 +8,7 @@ pub mod files;
 pub mod frame;
 pub mod history;
 pub mod hud;
+pub mod i18n;
 pub mod media;
 pub mod menu;
 pub mod ocr;

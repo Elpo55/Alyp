@@ -6,22 +6,22 @@ import { SearchField } from "../ui/SearchField";
 import { Dropdown } from "./dropdown";
 import { PanelState } from "./panel-state";
 import { errorMessage } from "./error-message";
-import { dateFormat, formatNumber, t } from "./i18n";
+import { dateFormat, formatNumber, language, runtimeText, t } from "./i18n";
 
-const sessionDate = { format: stamp => dateFormat({
+const sessionDate = stamp => dateFormat({
   day: "numeric",
   month: "short",
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
-}).format(stamp) };
-const eventTime = { format: stamp => dateFormat({
+}).format(stamp);
+const eventTime = stamp => dateFormat({
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
-  hour12: false,
-}).format(stamp) };
+  hourCycle: "h23",
+}).format(stamp);
 
 export function Logs({
   request,
@@ -45,6 +45,7 @@ export function Logs({
   const [pages, setPages] = useState([]);
   const [older, setOlder] = useState(null);
   const before = pages.at(-1) ?? null;
+  const locale = language();
   const live = active && follow && before === null;
   const loaded = React.useRef(null);
   const lastSearch = React.useRef("");
@@ -61,7 +62,7 @@ export function Logs({
     if (minimized) return;
     let current = true;
     let timer;
-    const query = JSON.stringify([search, level, before]);
+    const query = JSON.stringify([search, level, before, locale]);
     const cached = loaded.current?.query === query;
     const refreshing = cached && loaded.current.refresh !== refresh;
     if (cached && !follow && !refreshing) {
@@ -113,7 +114,7 @@ export function Logs({
       current = false;
       clearTimeout(timer);
     };
-  }, [request, search, level, before, refresh, follow, live, minimized]);
+  }, [request, search, level, before, refresh, follow, live, minimized, locale]);
 
   useLayoutEffect(() => {
     if (loading) return;
@@ -191,13 +192,13 @@ export function Logs({
           <strong>{recording.saved
             ? t("Diagnostic recording saved")
             : recording.error
-              ? t("Recording failed. {error}", { error: recording.error })
+              ? t("Recording failed. {error}", { error: runtimeText(recording.error) })
               : recording.active
                 ? t("Recording diagnostic trace")
                 : t("Diagnostic recording stopped")}</strong>
           <span>{t("{size} MB", { size: formatNumber(recording.bytes / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</span>
           {recording.saved && recording.error && (
-            <p role="alert">{recording.error}</p>
+            <p role="alert">{runtimeText(recording.error)}</p>
           )}
           {recording.limit_reached && <p>{recording.limit_kind === "entries"
             ? t("Archive entry limit reached") : t("Recording size limit reached")}</p>}
@@ -211,7 +212,7 @@ export function Logs({
         </div>
       )}
       {logError && (
-        <p role="alert">{t("Some session events could not be saved. {error}", { error: logError })}</p>
+        <p role="alert">{t("Some session events could not be saved. {error}", { error: runtimeText(logError) })}</p>
       )}
       {dropped > 0 && (
         <p role="status">
@@ -351,7 +352,7 @@ const ConsoleSessions = React.memo(function ConsoleSessions({ rows, search }) {
         serial,
         time,
         label: Number.isFinite(stamp)
-          ? sessionDate.format(stamp)
+          ? sessionDate(stamp)
           : t("Unknown date"),
         rows: [],
       });
@@ -393,8 +394,8 @@ const ConsoleLine = React.memo(function ConsoleLine({
 }) {
   return (
     <li data-level={severity}>
-      <time dateTime={time} title={Number.isFinite(stamp) ? sessionDate.format(stamp) : undefined}>
-        {Number.isFinite(stamp) ? eventTime.format(stamp) : t("Unknown")}
+      <time dateTime={time} title={Number.isFinite(stamp) ? sessionDate(stamp) : undefined}>
+        {Number.isFinite(stamp) ? eventTime(stamp) : t("Unknown")}
       </time>
       <span className="console-message">
         {severity === "error" && (

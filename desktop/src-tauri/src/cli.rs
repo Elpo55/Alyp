@@ -212,6 +212,7 @@ pub fn run() -> Result<()> {
         #[cfg(windows)]
         Command::InferenceWorker => alyp_engine::vision::run_worker(&paths)?,
         Command::Run { device } => {
+            let language = crate::language::saved(&paths.workspace);
             let mut session = alyp_engine::session::Controller::new(
                 paths,
                 device.as_deref(),
@@ -223,10 +224,10 @@ pub fn run() -> Result<()> {
                 let status = session.status()?;
                 let state = status["state"].as_str().unwrap_or_default();
                 if status["failed"] == true {
-                    anyhow::bail!("{state}");
+                    anyhow::bail!("{}", language.event(state));
                 }
                 if previous != state {
-                    println!("{state}");
+                    println!("{}", language.event(state));
                     previous = state.into();
                 }
                 if status["active"] != true {
@@ -236,23 +237,30 @@ pub fn run() -> Result<()> {
             }
         }
         Command::Confirm { brawler, device } => {
+            let language = crate::language::saved(&paths.workspace);
             let mut session = alyp_engine::session::Controller::new(
                 paths,
                 device.as_deref(),
                 Settings::default(),
             )?;
-            session.confirm_named(&brawler)?;
-            println!("Brawler confirmed.");
+            session
+                .confirm_named(language.canonical(&brawler))
+                .map_err(|error| {
+                    anyhow::anyhow!(language.event(&error.to_string()).into_owned())
+                })?;
+            println!("{}", language.text("Brawler confirmed."));
         }
         Command::Discord { device } => alyp_engine::bots::serve(
             "discord",
             &paths,
+            crate::language::saved(&paths.workspace),
             device.as_deref(),
             Settings::load(config.as_deref())?,
         )?,
         Command::Telegram { device } => alyp_engine::bots::serve(
             "telegram",
             &paths,
+            crate::language::saved(&paths.workspace),
             device.as_deref(),
             Settings::load(config.as_deref())?,
         )?,

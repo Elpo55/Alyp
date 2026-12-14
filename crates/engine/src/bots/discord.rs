@@ -1,10 +1,11 @@
 use super::{
     Bot, BotResult, GENERIC,
     alerts::Alerts,
-    commands::{Action, Message, NAMES},
+    commands::{Action, COMMANDS, Message},
     http::{self, Failure},
     valid_id,
 };
+use crate::i18n::Language;
 use futures_util::StreamExt;
 use reqwest::{Client, RequestBuilder, multipart::Form};
 use serde_json::{Value, json};
@@ -20,12 +21,48 @@ const DENIED: &str = "Discord denied access. Check the server ID and bot permiss
 const LOGIN: &str = "Discord rejected the bot token.";
 
 fn definition() -> Value {
-    let choices = NAMES.map(|name| json!({"name":name,"value":name}));
-    json!({"type":1,"name":"alyp","description":"Control the local session","options":[
-        {"type":3,"name":"action","description":"Action to perform","required":true,"choices":choices},
-        {"type":3,"name":"brawler","description":"Name of the brawler selected in the lobby (confirm only)"},
-        {"type":4,"name":"page","description":"Queue page to display (starts at 1)","min_value":1}
-    ]})
+    let languages: Vec<_> = Language::command_labels().collect();
+    let translations = |key: &str| {
+        let mut values = json!({});
+        for (locale, labels) in &languages {
+            let Some(label) = labels.get(key) else {
+                continue;
+            };
+            if *locale == "es" {
+                values["es-ES"] = label.clone().into();
+                values["es-419"] = label.clone().into();
+            } else {
+                values[*locale] = label.clone().into();
+            }
+        }
+        values
+    };
+    let choices = COMMANDS.map(|(name, description)| {
+        json!({
+            "name": name, "value": name, "name_localizations": translations(description)
+        })
+    });
+    let option = |kind: u8, name: &str, description: &str| {
+        json!({
+            "type": kind, "name": name, "name_localizations": translations(name),
+            "description": description, "description_localizations": translations(description),
+        })
+    };
+    let mut action = option(3, "action", "Action to perform");
+    action["required"] = true.into();
+    action["choices"] = choices.into();
+    let brawler = option(
+        3,
+        "brawler",
+        "Name of the brawler selected in the lobby (confirm only)",
+    );
+    let mut page = option(4, "page", "Queue page to display (starts at 1)");
+    page["min_value"] = 1.into();
+    let description = "Control the local session";
+    json!({
+        "type": 1, "name": "alyp", "description": description,
+        "description_localizations": translations(description), "options": [action, brawler, page],
+    })
 }
 
 fn payload(message: &Message) -> Value {
@@ -178,7 +215,7 @@ impl Api {
                 "type": 4,
                 "data": {
                     "flags": 64,
-                    "content": "Access denied.",
+                    "content": self.bot.control.language.get().text("Access denied."),
                     "allowed_mentions": {"parse": []},
                 },
             })))
@@ -195,9 +232,9 @@ impl Api {
             message = if let Ok(text) = timeout(Duration::from_secs(60), &mut startup).await {
                 Message::new(text)
             } else {
-                let still = format!(
-                    "Alyp is still starting on {}. Use /alyp action:status for progress.",
-                    self.bot.control.serial
+                let still = self.bot.control.language.get().render(
+                    "Alyp is still starting on {serial}. Use /alyp action:status for progress.",
+                    &[("serial", &self.bot.control.serial)],
                 );
                 let _ = self.edit(&original, &Message::new(still)).await;
                 let Ok(text) = timeout(Duration::from_secs(760), startup).await else {
@@ -301,6 +338,41 @@ pub(super) async fn serve(bot: Arc<Bot>, client: Client, alerts: Alerts) -> BotR
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn localized_choices_keep_the_command_values() {
+        let menu = definition();
+        let actions = &menu["options"][0];
+        let labels = &menu["description_localizations"];
+        assert_eq!(labels["es-ES"], labels["es-419"]);
+        assert_eq!(
+            labels.as_object().unwrap().len(),
+            Language::command_labels().count() + 1
+        );
+        assert_eq!(actions["name_localizations"]["de"], "aktion");
+        assert_eq!(
+            actions["choices"][0]["name_localizations"]["fr"],
+            "Démarrer la file actuelle"
+        );
+        for (locale, title) in menu["description_localizations"].as_object().unwrap() {
+            let valid = |v: &Value| {
+                v.as_str()
+                    .is_some_and(|s| (1..=100).contains(&s.chars().count()))
+            };
+            assert!(valid(title));
+            for option in menu["options"].as_array().unwrap() {
+                assert!(valid(&option["description_localizations"][locale]));
+                assert!(valid(&option["name_localizations"][locale]));
+            }
+            let mut seen = std::collections::HashSet::new();
+            for (index, (action, _)) in COMMANDS.iter().enumerate() {
+                let choice = &actions["choices"][index];
+                assert_eq!(choice["value"], *action);
+                let label = &choice["name_localizations"][locale];
+                assert!(valid(label) && seen.insert(label.as_str().unwrap()));
+            }
+        }
+    }
+
     #[tokio::test]
     async fn private_commands_and_alerts_use_different_endpoints() -> anyhow::Result<()> {
         let folder = tempfile::tempdir()?;

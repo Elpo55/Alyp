@@ -1,5 +1,5 @@
 use super::{Bot, Platform, RETRY_ALERT, commands::Message, http::Failure};
-use crate::history;
+use crate::{history, i18n::Language};
 use anyhow::Result;
 use rusqlite::Connection;
 use std::{
@@ -41,7 +41,7 @@ impl History {
         })
     }
 
-    fn messages(&mut self, serial: &str) -> Result<Vec<String>> {
+    fn messages(&mut self, serial: &str, language: Language) -> Result<Vec<String>> {
         let mut lines = Vec::new();
         let mut goals = self.goals;
         let mut failures = self.failures;
@@ -55,13 +55,14 @@ impl History {
                 let name: String = row.get(1)?;
                 let metric: String = row.get(2)?;
                 let target = u64::try_from(row.get::<_, i64>(3)?)?;
-                let message = history::matches::goal_message(&name, &metric, target);
-                let complete = if row.get::<_, bool>(4)? {
-                    " Queue complete."
-                } else {
-                    ""
-                };
-                lines.push(format!("{message}.{complete}"));
+                let summary = language.goal(&name, &metric, target);
+                let mut message =
+                    language.render("Goal reached: {summary}.", &[("summary", &summary)]);
+                if row.get::<_, bool>(4)? {
+                    message.push(' ');
+                    message.push_str(language.text("Queue complete."));
+                }
+                lines.push(message);
                 goals = Some(row.get(0)?);
             }
         }
@@ -73,7 +74,11 @@ impl History {
             let mut rows = query.query((serial, after))?;
             while let Some(row) = rows.next()? {
                 failures = Some(row.get(0)?);
-                lines.push("Session ended with an error. Open Logs in Alyp for details.".into());
+                lines.push(
+                    language
+                        .text("Session ended with an error. Open Logs in Alyp for details.")
+                        .into(),
+                );
             }
         }
         self.goals = goals;
@@ -124,7 +129,10 @@ impl Alerts {
         let mut lines = self
             .history
             .as_mut()
-            .and_then(|h| h.messages(&bot.control.serial).ok())
+            .and_then(|h| {
+                h.messages(&bot.control.serial, bot.control.language.get())
+                    .ok()
+            })
             .unwrap_or_default();
         let mut result = Message::default();
         if !self.interval.is_zero() && Instant::now() >= self.next {
@@ -201,6 +209,7 @@ mod tests {
                       VALUES (?, ?, 'trophies', 1000, 1)";
         db.execute(insert, ["emulator", "Rosa"])?;
         let mut stream = History::new(folder.path(), "emulator", true, true)?;
+        let mut localized = History::new(folder.path(), "emulator", true, true)?;
         db.execute(insert, ["other", "Stu"])?;
         db.execute(insert, ["emulator", "Bull"])?;
         db.execute(
@@ -209,13 +218,20 @@ mod tests {
             [],
         )?;
         assert_eq!(
-            stream.messages("emulator")?,
+            stream.messages("emulator", Language::default())?,
             [
                 "Bull reached 1000 trophies. Queue complete.",
                 "Session ended with an error. Open Logs in Alyp for details."
             ]
         );
-        assert!(stream.messages("emulator")?.is_empty());
+        assert!(stream.messages("emulator", Language::default())?.is_empty());
+        assert_eq!(
+            localized.messages("emulator", Language::from_code("fr").unwrap())?,
+            [
+                "Objectif atteint pour Bull (1000 trophées). File terminée.",
+                "La session s’est arrêtée sur une erreur. Consultez le journal dans Alyp.",
+            ]
+        );
         Ok(())
     }
 }

@@ -5,6 +5,7 @@ mod cli;
 mod host;
 mod http;
 mod integrations;
+mod language;
 mod notifications;
 mod picker;
 mod roster;

@@ -6,15 +6,19 @@
     });
   const queued = new Set([
     "init", "theme", "saveDisplayName", "remember", "saveProfile", "rememberDevice",
-    "setSidebarDancer", "setLanguage", "saveIntegrationSetting", "saveBotToken", "forgetBotToken",
+    "setSidebarDancer", "loadLanguage", "setLanguage", "saveIntegrationSetting", "saveBotToken", "forgetBotToken",
     "savePushSettings", "forgetPushKey", "closeReady", "discardAndClose",
   ]);
   let saved = Promise.resolve();
   let light = false;
   let caption;
+  let labels;
+  let updateLabels;
   function request(cmd, args = {}) {
     if (cmd === "windowChrome") {
       light = args.light === true;
+      labels = args.labels;
+      updateLabels?.();
       if (caption) caption.toggleAttribute("light", light);
       return Promise.resolve(true);
     }
@@ -66,13 +70,22 @@
       shadow.append(item);
       return item;
     }
-    button("Minimize", "\ue921");
+    const minimize = button("Minimize", "\ue921");
     const maximize = button("Maximize", "\ue922");
-    button("Close", "\ue8bb");
+    const close = button("Close", "\ue8bb");
+    let maximized = false;
+    updateLabels = () => {
+      if (!labels) return;
+      minimize.setAttribute("aria-label", labels.minimize);
+      maximize.setAttribute("aria-label", maximized ? labels.restore : labels.maximize);
+      close.setAttribute("aria-label", labels.close);
+    };
+    updateLabels();
     document.body.append(caption);
     subscribe("alyp:maximized", (on) => {
       maximize.textContent = on ? "\ue923" : "\ue922";
-      maximize.setAttribute("aria-label", on ? "Restore" : "Maximize");
+      maximized = on;
+      updateLabels();
     });
   }, { once: true });
 })();

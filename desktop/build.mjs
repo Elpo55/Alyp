@@ -15,7 +15,9 @@ try {
   await build({
     absWorkingDir: process.cwd(),
     entryPoints: ["src/app.jsx"],
-    outfile: path.join(next, "app.js"),
+    outdir: next,
+    format: "esm",
+    charset: "utf8",
     bundle: true,
     minify: true,
     jsx: "automatic",
@@ -37,7 +39,7 @@ try {
   );
   for (const file of ["index.html", "brand.png", "welcome.webp", "shigure-ui-dance.gif", "snowdrifts.svg"])
     await copyFile(file, path.join(next, file));
-  for (const directory of ["wallpapers", "brawlers"])
+  for (const directory of ["wallpapers", "brawlers", "flags"])
     await cp(directory, path.join(next, directory), { recursive: true });
   let backedUp = false;
   try {

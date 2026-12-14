@@ -17,6 +17,7 @@ enum Response {
 
 pub struct Service {
     pub paths: Paths,
+    pub language: crate::i18n::Locale,
     shutdown: Cancel,
     benchmark: crate::diagnostics::Benchmark,
     history: crate::history::History,
@@ -27,8 +28,10 @@ pub struct Service {
 
 impl Service {
     pub fn new(paths: Paths) -> Self {
+        let language = crate::i18n::Locale::default();
         Self {
-            history: crate::history::History::new(paths.history.clone()),
+            history: crate::history::History::new(paths.history.clone(), language.clone()),
+            language,
             paths,
             shutdown: Cancel::default(),
             benchmark: Default::default(),
@@ -62,7 +65,7 @@ impl Service {
             "bots" | "botStart" | "botStop" => {
                 self.bots
                     .lock()
-                    .request(&self.paths, cmd, data, &self.profile)
+                    .request(&self.paths, cmd, data, &self.profile, &self.language)
             }
             "completedSession" if !self.bots.lock().idle() => Ok(Value::Null),
             "start" | "pause" | "stop" | "confirmSelection" | "state" | "completedSession" => {

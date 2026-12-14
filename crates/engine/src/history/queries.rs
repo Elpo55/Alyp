@@ -1,9 +1,28 @@
 use super::{CLOCK, DURATION, LOSS, WIN, cells, optional_int, optional_text, string};
-use crate::settings::{GAME_MODES, catalog_name, fold_case};
+use crate::settings::{CATALOG, GAME_MODES, brawler_key, catalog_name, fold_case};
 use anyhow::{Context, Result, ensure};
 use chrono::NaiveDate;
 use rusqlite::{Connection, params_from_iter, types::Value as Sql};
 use serde_json::{Value, json};
+
+fn catalog_names(data: &Value, key: &str) -> Result<Vec<String>> {
+    let Some(list) = data.get(key) else {
+        return Ok(Vec::new());
+    };
+    let items = list.as_array().context("Expected brawler names")?;
+    ensure!(items.len() <= CATALOG.len(), "Too many brawler names");
+    items
+        .iter()
+        .map(|item| {
+            let name = item.as_str().context("Invalid brawler name")?;
+            ensure!(
+                name.len() <= 160 && CATALOG.contains_key(&brawler_key(name)),
+                "Unknown brawler"
+            );
+            Ok(fold_case(catalog_name(name)))
+        })
+        .collect()
+}
 
 fn filters(db: &Connection, data: &Value, snapshot: i64) -> Result<(String, Vec<Sql>)> {
     let mode = string(data, "mode", "all")?;
@@ -45,9 +64,11 @@ fn filters(db: &Connection, data: &Value, snapshot: i64) -> Result<(String, Vec<
     }
     if !name.is_empty() {
         let needle = fold_case(catalog_name(name));
+        let aliases = catalog_names(data, "name_matches")?;
         let mut matching = Vec::new();
         for stored in brawlers(db)? {
-            if fold_case(catalog_name(&stored)).contains(&needle) {
+            let canonical = fold_case(catalog_name(&stored));
+            if canonical.contains(&needle) || aliases.contains(&canonical) {
                 matching.push(stored);
             }
         }
@@ -226,8 +247,6 @@ pub(super) fn page(db: &Connection, data: &Value, cache: &mut Option<Summary>) -
     let row_total = summary.count(db, view)?;
     let totals = &summary.totals;
     let page = requested.min((row_total - 1).max(0) / limit);
-    values.push(limit.into());
-    values.push((page * limit).into());
     let mut rows = Vec::new();
     let mut groups = Vec::new();
     let mut details = json!({});
@@ -238,6 +257,11 @@ pub(super) fn page(db: &Connection, data: &Value, cache: &mut Option<Summary>) -
                 "recent" => "recent DESC",
                 "winrate" => {
                     "CASE WHEN wins + losses > 0 THEN 1.0 * wins / (wins + losses) END DESC, matches DESC"
+                }
+                "name" if data.get("name_order").is_some() => {
+                    let names = catalog_names(data, "name_order")?;
+                    values.push(serde_json::to_string(&names)?.into());
+                    "name = '' ASC, coalesce((SELECT key FROM json_each(?) WHERE value = brawler_group(name)), 2147483647)"
                 }
                 "name" => "name = '' ASC",
                 _ => "matches DESC",
@@ -275,6 +299,8 @@ pub(super) fn page(db: &Connection, data: &Value, cache: &mut Option<Summary>) -
              ORDER BY {CLOCK} DESC, id DESC LIMIT ? OFFSET ?"
         ),
     };
+    values.push(limit.into());
+    values.push((page * limit).into());
     let mut stmt = db.prepare_cached(&sql)?;
     let mut cursor = stmt.query(params_from_iter(values))?;
     while let Some(row) = cursor.next()? {

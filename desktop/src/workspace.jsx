@@ -12,7 +12,7 @@ import { performanceMode, performanceModes, performanceSettings } from "./perfor
 import { useScrollEdges } from "./scroll-edges";
 import { customActions } from "./profile";
 import { assignedStyle, assignStyle, styleName, styleOptions, styleRules, withStyleRules } from "./playstyle-rules";
-import { brawlersByKey } from "./brawler-catalog";
+import { brawlersByKey, matchesBrawler } from "./brawler-catalog";
 import { rosterKey } from "../roster.cjs";
 import { IconButton } from "../ui/IconButton";
 import { brawlerName, compare, formatNumber, language, msg, t } from "./i18n";
@@ -439,7 +439,7 @@ function RosterStyles({ stats, rules, library, disabled, openRoster, onChange })
   const roster = overridesOnly ? overrides : rows;
   const search = rosterKey(query);
   const filtered = search
-    ? roster.filter(row => rosterKey(row.name).includes(search) || rosterKey(brawlerName(row.name)).includes(search))
+    ? roster.filter(row => matchesBrawler(row.name, search))
     : roster;
   const pageSize = 12;
   const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);

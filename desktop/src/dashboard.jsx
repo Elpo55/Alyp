@@ -6,8 +6,6 @@ import { entryStyle, styleName } from "./playstyle-rules";
 import { rosterKey } from "../roster.cjs";
 import { brawlerName, formatNumber, t } from "./i18n";
 
-const number = { format: value => formatNumber(value) };
-
 const wallpaperWidths = {
   amber: 3272, christmas: 2880, dark: 2912, ember: 2912,
   forest: 2944, light: 2944, ocean: 2912, plum: 2944,
@@ -35,8 +33,8 @@ function Counter({ label, current, target }) {
     <div>
       <dt>{label}</dt>
       <dd>
-        {current == null ? "—" : number.format(current)}
-        {target > 0 && <span> / {number.format(target)}</span>}
+        {current == null ? "—" : formatNumber(current)}
+        {target > 0 && <span> / {formatNumber(target)}</span>}
       </dd>
       {target > 0 && current != null && (
         <progress value={Math.min(current, target)} max={target} aria-label={label} />
@@ -91,8 +89,8 @@ export function QueueSummary({ queue, entry, status, profile, stats, gameMode })
           <dt>{saved != null ? t("Saved trophies / target") : t("Trophy target")}</dt>
           <dd>
             <Trophy aria-hidden="true" size={15} />
-            {saved != null && <span>{number.format(saved)} / </span>}
-            {number.format(entry.trophies)}
+            {saved != null && <span>{formatNumber(saved)} / </span>}
+            {formatNumber(entry.trophies)}
           </dd>
         </div>
       )}

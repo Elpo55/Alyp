@@ -104,7 +104,7 @@ test("performance presets only modify capture and processing limits", () => {
 
 test("confirmed trophies win over estimates and absent data never looks like a draw", () => {
   assert.deepEqual(trophyChange({ before: 991, after: 1002 }, { trophy_delta: -1 }), {
-    label: "+11", description: "991 to 1002 trophies", direction: 1,
+    label: "+11", description: "991 to 1,002 trophies", direction: 1,
   });
   assert.equal(trophyChange({ before: 40, after: 40 }).label, "0");
   assert.equal(trophyChange({ before: 2, after: 0 }).label, "-2");

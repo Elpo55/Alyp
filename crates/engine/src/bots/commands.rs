@@ -1,5 +1,9 @@
 use super::Profile;
-use crate::{session::Controller, settings::Settings};
+use crate::{
+    i18n::{Language, Locale},
+    session::Controller,
+    settings::Settings,
+};
 use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -11,8 +15,16 @@ use std::{
     time::Duration,
 };
 
-pub(super) const NAMES: [&str; 9] = [
-    "start", "pause", "resume", "stop", "status", "image", "queue", "confirm", "restart",
+pub(super) const COMMANDS: [(&str, &str); 9] = [
+    ("start", "Start the current queue"),
+    ("pause", "Pause the session"),
+    ("resume", "Resume the session"),
+    ("stop", "Stop the session"),
+    ("status", "Check session status"),
+    ("image", "Show the latest screenshot"),
+    ("queue", "View the brawler queue"),
+    ("confirm", "Confirm the selected brawler"),
+    ("restart", "Restart Brawl Stars"),
 ];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -60,22 +72,23 @@ impl Message {
     }
 }
 
-fn problem(error: anyhow::Error) -> String {
+fn problem(language: Language, error: anyhow::Error) -> String {
     if error.is::<rusqlite::Error>() {
-        "Alyp could not access local session storage. Check disk space and folder permissions."
+        language.text("Alyp could not access local session storage. Check disk space and folder permissions.")
             .to_owned()
     } else if error.is::<std::io::Error>() {
-        "Alyp could not access a local file or device. Open Logs in Alyp for details.".to_owned()
+        language
+            .text("Alyp could not access a local file or device. Open Logs in Alyp for details.")
+            .to_owned()
     } else {
-        error.to_string()
+        language.event(&error.to_string()).into_owned()
     }
 }
 
-fn startup(serial: &str, status: &Value, revision: &str) -> Option<String> {
-    if status["queue_revision"] != revision {
-        return Some(format!("Alyp on {serial}\nSession ended"));
-    }
-    if status["active"] == true
+fn startup(language: Language, serial: &str, status: &Value, revision: &str) -> Option<String> {
+    let replaced = status["queue_revision"] != revision;
+    if !replaced
+        && status["active"] == true
         && status["frame_id"] == 0
         && !matches!(
             status["phase"].as_str(),
@@ -84,13 +97,21 @@ fn startup(serial: &str, status: &Value, revision: &str) -> Option<String> {
     {
         return None;
     }
-    let prefix = if status["failed"] == true {
-        "Could not start Alyp on"
+    let prefix = if !replaced && status["failed"] == true {
+        "Could not start Alyp on {serial}"
     } else {
-        "Alyp on"
+        "Alyp on {serial}"
     };
-    let state = status["state"].as_str().unwrap_or("Session ended");
-    Some(format!("{prefix} {serial}\n{state}"))
+    let state = if replaced {
+        "Session ended"
+    } else {
+        status["state"].as_str().unwrap_or("Session ended")
+    };
+    Some(format!(
+        "{}\n{}",
+        language.render(prefix, &[("serial", serial)]),
+        language.event(state)
+    ))
 }
 
 #[derive(Clone)]
@@ -99,16 +120,23 @@ pub(super) struct Control {
     profile: Option<Profile>,
     stop: Arc<AtomicBool>,
     pub serial: String,
+    pub language: Locale,
 }
 
 impl Control {
-    pub fn new(controller: Controller, profile: Option<Profile>, stop: Arc<AtomicBool>) -> Self {
+    pub fn new(
+        controller: Controller,
+        profile: Option<Profile>,
+        stop: Arc<AtomicBool>,
+        language: Locale,
+    ) -> Self {
         let serial = controller.serial().to_owned();
         Self {
             controller: Arc::new(Mutex::new(Some(controller))),
             profile,
             stop,
             serial,
+            language,
         }
     }
 
@@ -138,6 +166,7 @@ impl Control {
 
     fn execute(&self, action: Action) -> Result<Message> {
         self.with(|controller| {
+            let language = self.language.get();
             let text = match action {
                 Action::Start => {
                     controller.start(self.settings()?)?;
@@ -145,11 +174,12 @@ impl Control {
                     let revision = status["queue_revision"]
                         .as_str()
                         .context("Missing queue revision")?;
-                    if let Some(message) = startup(&self.serial, &status, revision) {
+                    if let Some(message) = startup(language, &self.serial, &status, revision) {
                         message
                     } else {
                         return Ok(Message {
-                            text: format!("Starting Alyp on {}…", self.serial),
+                            text: language
+                                .render("Starting Alyp on {serial}…", &[("serial", &self.serial)]),
                             starting: Some(revision.to_owned()),
                             photo: None,
                         });
@@ -158,7 +188,7 @@ impl Control {
                 Action::Image => {
                     let bytes = controller.snapshot(false)?;
                     if bytes.is_empty() {
-                        "No image available.".into()
+                        language.text("No image available.").into()
                     } else {
                         return Ok(Message {
                             photo: Some(bytes),
@@ -168,24 +198,25 @@ impl Control {
                 }
                 Action::Queue(page) => {
                     let settings = self.settings()?;
-                    controller.queue(page, settings.as_ref())?
+                    controller.queue(page, settings.as_ref(), language)?
                 }
                 Action::Confirm(name) => {
-                    controller.confirm_named(&name)?;
-                    "Brawler confirmed.".into()
+                    controller.confirm_named(language.canonical(&name))?;
+                    language.text("Brawler confirmed.").into()
                 }
                 Action::Restart => {
                     controller.restart_game()?;
-                    "Game restart requested. The queue will resume from the lobby.".into()
+                    language
+                        .text("Game restart requested. The queue will resume from the lobby.")
+                        .into()
                 }
-                Action::Status => controller.status_text()?,
-                Action::Pause(enabled) => {
-                    controller.pause(enabled)?;
-                    controller.status_text()?
-                }
-                Action::Stop => {
-                    controller.stop()?;
-                    controller.status_text()?
+                Action::Status | Action::Pause(_) | Action::Stop => {
+                    match action {
+                        Action::Pause(enabled) => controller.pause(enabled)?,
+                        Action::Stop => controller.stop()?,
+                        _ => {}
+                    }
+                    language.event(&controller.status_text()?).into_owned()
                 }
             };
             Ok(Message::new(text))
@@ -196,8 +227,12 @@ impl Control {
         let control = self.clone();
         match tokio::task::spawn_blocking(move || control.execute(action)).await {
             Ok(Ok(reply)) => reply,
-            Ok(Err(e)) => Message::new(problem(e)),
-            Err(_) => Message::new("The command could not be completed."),
+            Ok(Err(e)) => Message::new(problem(self.language.get(), e)),
+            Err(_) => Message::new(
+                self.language
+                    .get()
+                    .text("The command could not be completed."),
+            ),
         }
     }
 
@@ -215,12 +250,20 @@ impl Control {
             let id = revision.clone();
             match tokio::task::spawn_blocking(move || control.with(|c| c.poll(&id))).await {
                 Ok(Ok(status)) => {
-                    if let Some(result) = startup(&self.serial, &status, &revision) {
+                    if let Some(result) =
+                        startup(self.language.get(), &self.serial, &status, &revision)
+                    {
                         return result;
                     }
                 }
-                Ok(Err(e)) => return problem(e),
-                Err(_) => return "Could not read the session status.".into(),
+                Ok(Err(e)) => return problem(self.language.get(), e),
+                Err(_) => {
+                    return self
+                        .language
+                        .get()
+                        .text("Could not read the session status.")
+                        .into();
+                }
             }
             attempts += 1;
         }
@@ -237,10 +280,11 @@ impl Control {
                 Some("stopping") => "Stopping",
                 _ => status["state"].as_str().unwrap_or_default(),
             };
-            let mut message = Message::new(state);
-            if let Some(progress) = status["progress"].as_str().filter(|s| !s.is_empty()) {
+            let language = self.language.get();
+            let mut message = Message::new(language.event(state));
+            if let Some(progress) = progress(language, &status) {
                 message.text.push('\n');
-                message.text.push_str(progress);
+                message.text.push_str(&progress);
             }
             if status["frame_live"] == true {
                 message.photo = controller
@@ -250,5 +294,62 @@ impl Control {
             }
             Ok(message)
         })
+    }
+}
+
+fn progress(language: Language, status: &Value) -> Option<String> {
+    let position = status["queue_index"].as_u64()?.checked_add(1)?;
+    let total = status["queue"].as_array()?.len();
+    let matches = language.count("{count} matches", status["matches"].as_u64()?);
+    let wins = language.count("{count} wins", status["wins"].as_u64()?);
+    let mut line = language.render(
+        "Queue {position}/{total}, {matches}, {wins}",
+        &[
+            ("position", &position.to_string()),
+            ("total", &total.to_string()),
+            ("matches", &matches),
+            ("wins", &wins),
+        ],
+    );
+    if let Some(trophies) = status["trophies"].as_u64() {
+        line.push_str(&format!(
+            " ({})",
+            language.count("{count} trophies", trophies)
+        ));
+    }
+    Some(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn startup_reports_and_progress_use_the_selected_language() {
+        let fr = Language::from_code("fr").unwrap();
+        let mut status = json!({
+            "queue_revision":"abc","active":true,"phase":"loading","state":"Reading menu",
+            "frame_id":0,"queue_index":0,"queue":[{},{}],"matches":2,"wins":1,"trophies":745
+        });
+        assert!(startup(fr, "mock", &status, "abc").is_none());
+        status["frame_id"] = 1.into();
+        assert_eq!(
+            startup(fr, "mock", &status, "abc").unwrap(),
+            "Alyp sur mock\nLecture du menu"
+        );
+        assert_eq!(
+            startup(fr, "mock", &status, "other").unwrap(),
+            "Alyp sur mock\nSession terminée"
+        );
+        assert_eq!(
+            progress(fr, &status).unwrap(),
+            "File 1/2, 2 matchs, 1 victoire (745 trophées)"
+        );
+        status["trophies"] = Value::Null;
+        assert_eq!(
+            progress(fr, &status).unwrap(),
+            "File 1/2, 2 matchs, 1 victoire"
+        );
     }
 }

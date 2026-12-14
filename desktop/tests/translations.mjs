@@ -1,99 +1,173 @@
-// Checks that every language covers the interface text marked with t(), tx() or msg().
-// node tests/translations.mjs          run the checks (also part of npm test)
-// node tests/translations.mjs --keys   print the extracted English keys as JSON
-// node tests/translations.mjs --long   also list translations much longer than English
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { brawlers, brawlersByKey, canonicalBrawler, historyNames } from "../src/brawler-catalog.js";
+import {
+  applyLanguage, brawlerName, formatNumber, language, languages, loadLanguage as load, systemLanguage, t, weekStart,
+} from "../src/i18n/index.js";
+import { languageOptions, matchesLanguage } from "../src/i18n/language-options.js";
+import { queueProgress, sessionText } from "../src/i18n/session.js";
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const languages = ["fr", "es", "pt-BR", "ru"];
+const system = systemLanguage(["en-US"]);
+const loadLanguage = (code, preferred) => load(code, preferred,
+  key => readFileSync(join(import.meta.dirname, "../../locales", key + ".json"), "utf8"));
+const use = async code => applyLanguage(await loadLanguage(code, system));
 
-function sources(directory) {
-  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) return entry.name === "i18n" ? [] : sources(file);
-    return /\.(jsx?|tsx?|cjs)$/.test(entry.name) ? [file] : [];
-  });
-}
-
-export function extractKeys() {
-  const keys = new Map();
-  const call = /\b(?:t|tx|msg)\(\s*"((?:[^"\\]|\\.)*)"/g;
-  for (const file of [...sources(path.join(root, "src")), ...sources(path.join(root, "ui"))]) {
-    const text = fs.readFileSync(file, "utf8");
-    for (const match of text.matchAll(call)) {
-      const key = JSON.parse(`"${match[1]}"`);
-      if (!keys.has(key)) keys.set(key, path.relative(root, file).replaceAll("\\", "/"));
+function messageKeys() {
+  const base = join(import.meta.dirname, "../../locales");
+  const { aliases, templates } = JSON.parse(readFileSync(join(base, "events.json"), "utf8"));
+  const { runtime } = JSON.parse(readFileSync(join(base, "en.json"), "utf8"));
+  for (const key of templates) assert.match(key, /^[^{}]+\{\w+\}[^{}]*$/);
+  const keys = new Set([...Object.values(aliases), ...templates].filter(key => !Object.hasOwn(runtime, key)));
+  for (const dir of ["src", "ui"]) {
+    const root = join(import.meta.dirname, "..", dir);
+    for (const name of readdirSync(root, { recursive: true })) {
+      if (!/\.[jt]sx?$/.test(name)) continue;
+      const source = readFileSync(join(root, name), "utf8");
+      for (const [, literal] of source.matchAll(/\b(?:t|tx|msg)\(\s*("(?:[^"\\]|\\.)*")/g)) {
+        keys.add(JSON.parse(literal));
+      }
     }
   }
   return keys;
 }
 
-const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
-const forms = (entry) => (typeof entry === "object" ? Object.values(entry) : [entry]);
-const display = (key) => key.replace(/@@[^@]*$/, "");
-
-async function dictionary(name) {
-  return (await import(`../src/i18n/${name}.js`)).default;
-}
-
-if (process.argv.includes("--keys")) {
-  console.log(JSON.stringify([...extractKeys().keys()], null, 2));
-  process.exit(0);
-}
-
-const keys = extractKeys();
-const en = await dictionary("en");
-
-test("English plural entries cover every {count} key", () => {
-  for (const key of keys.keys()) {
-    if (!placeholders(key).includes("count")) continue;
-    assert.equal(typeof en[key], "object", `en.js needs { one, other } for "${key}"`);
-    for (const category of ["one", "other"]) assert.ok(en[key][category], `en.js "${key}" lacks ${category}`);
+test("all languages cover the same UI and keep all placeholders", async () => {
+  const keys = messageKeys();
+  const plurals = new Set([...keys].filter(key => key.includes("{count}")));
+  const placeholders = text => [...text.matchAll(/\{\w+\}/g)].map(([key]) => key).sort();
+  for (const code of Object.keys(languages)) {
+    const { messages } = await loadLanguage(code, system);
+    assert.deepEqual(new Set(Object.keys(messages)), code === "en" ? plurals : keys, code);
+    for (const [key, translation] of Object.entries(messages)) {
+      const label = code + ": " + key;
+      if (typeof translation !== "string") {
+        assert.ok(plurals.has(key) && translation.other, label);
+        const rules = new Intl.PluralRules(code);
+        for (const n of [0, 1, 2, 5, 11, 21, 22]) assert.ok(translation[rules.select(n)], label);
+      }
+      for (const text of typeof translation === "string" ? [translation] : Object.values(translation)) {
+        assert.ok(text && text.trim() === text && !text.includes("@@") && !text.includes("\uFFFD"), label);
+        assert.deepEqual(placeholders(text), placeholders(key), label);
+      }
+    }
   }
-  for (const key of Object.keys(en)) assert.ok(keys.has(key), `en.js has an unused key "${key}"`);
 });
 
-for (const language of languages) {
-  test(`${language} translates every interface text`, async () => {
-    const dict = await dictionary(language);
-    const categories = new Intl.PluralRules(language).resolvedOptions().pluralCategories;
-    const missing = [...keys.keys()].filter((key) => !dict[key]);
-    assert.deepEqual(missing, [], `${language}.js is missing ${missing.length} keys`);
-    const unused = Object.keys(dict).filter((key) => !keys.has(key));
-    assert.deepEqual(unused, [], `${language}.js has unused keys`);
-    for (const key of keys.keys()) {
-      const entry = dict[key];
-      const expected = placeholders(display(key));
-      if (expected.includes("count")) {
-        assert.equal(typeof entry, "object", `${language} "${key}" needs plural forms`);
-        for (const category of categories) {
-          if (category === "zero" || category === "two") continue;
-          if (category === "many" && language !== "ru") continue;
-          assert.ok(entry[category], `${language} "${key}" lacks the "${category}" form`);
-        }
-      } else {
-        assert.equal(typeof entry, "string", `${language} "${key}" must be text`);
-      }
-      for (const form of forms(entry)) {
-        assert.deepEqual(placeholders(form), expected, `${language} "${key}" changes the placeholders: "${form}"`);
-      }
+test("bots and game events keep every command and placeholder in every language", async () => {
+  const { runtime: source } = await loadLanguage("en", system);
+  const menu = JSON.parse(readFileSync(join(import.meta.dirname, "../../assets/menus/rules.json"), "utf8"));
+  const tokens = value => value.match(/\{\w+\}|\/(?:help|queue|id|alyp)\b|ALYP_[A-Z_]+/g)?.sort() ?? [];
+  for (const code of Object.keys(languages)) {
+    const catalog = await loadLanguage(code, system);
+    applyLanguage(catalog);
+    const { runtime, messages } = catalog;
+    assert.deepEqual(Object.keys(runtime).sort(), Object.keys(source).sort(), code);
+    for (const [key, value] of Object.entries(runtime)) {
+      const label = code + ": " + key;
+      assert.ok(!Object.hasOwn(messages, key) && value && value === value.trim() && !value.includes("\uFFFD"), label);
+      assert.deepEqual(tokens(value), tokens(key), label);
     }
-  });
-}
-
-if (process.argv.includes("--long")) {
-  for (const language of languages) {
-    const dict = await dictionary(language);
-    for (const key of keys.keys()) {
-      const source = forms(en[key] ?? display(key)).at(-1);
-      const target = forms(dict[key] ?? "").at(-1);
-      if (source.length <= 24 && target.length > Math.max(source.length * 1.6, source.length + 8)) {
-        console.log(`${language}\t${keys.get(key)}\t${source} → ${target}`);
-      }
+    if (code === "en") continue;
+    for (const [, , , message] of menu) {
+      assert.notEqual(sessionText(message), message, code + ": " + message);
+    }
+    for (const key of ["action", "page", "brawler"]) {
+      assert.match(runtime[key], /^[\p{L}\p{N}_-]{1,32}$/u);
+      assert.equal(runtime[key], runtime[key].toLocaleLowerCase(code));
     }
   }
-}
+  await use("en");
+});
+
+test("system preferences use the first supported language and preserve the local format", async () => {
+  const preferred = systemLanguage(["invalid_tag_", "fi-FI", "fr_CA", "en"]);
+  assert.deepEqual(preferred, { code: "fr", locale: "fr-CA" });
+  assert.equal(systemLanguage(["pt-PT"]).code, "pt-BR");
+  assert.equal(systemLanguage(["ja"]).code, "ja");
+  assert.equal(systemLanguage(["frx", "ptx", "und"]).code, "en");
+  for (const preference of ["", "unsupported", null, "constructor"]) {
+    const selected = await loadLanguage(preference, preferred);
+    assert.equal(selected.code, "fr");
+    assert.equal(selected.locale, "fr-CA");
+  }
+  applyLanguage(await loadLanguage("de", preferred));
+  assert.equal(language(), "de");
+  assert.equal(formatNumber(1234.5), "1.234,5");
+  assert.equal(weekStart(), 1);
+  assert.equal(t("Use increments of {step}.", { step: 0.00001 }), "Verwende Schritte von 0,00001.");
+  await use("en");
+  assert.equal(formatNumber(1234.5), "1,234.5");
+  const locale = new Intl.Locale("en-US");
+  if (locale.getWeekInfo || locale.weekInfo) assert.equal(weekStart(), 0);
+  assert.equal(t("Custom@@playstyle"), "Custom");
+  assert.equal(t("Hey, {name}", { name: "{count}" }), "Hey, {count}");
+});
+
+test("language search accepts local names, native names and language codes", async () => {
+  await use("fr");
+  const items = languageOptions(system);
+  assert.equal(items[0].code, "");
+  for (const code of ["es", "pt", "it", "en", "de", "fr"]) {
+    assert.deepEqual(items.filter(item => matchesLanguage(item, code)).map(item => item.code),
+      [code === "pt" ? "pt-BR" : code]);
+  }
+  for (const [code, query] of [
+    ["", "auto"], ["pt-BR", "pt_br"], ["pt-BR", "portugues"], ["de", "allemand"],
+    ["de", "deutsch"], ["de", "german"], ["tr", "turkce"], ["ja", "日本語"], ["ko", "한국"],
+  ]) {
+    assert.ok(matchesLanguage(items.find(item => item.code === code), query), query);
+  }
+  assert.ok(!items.some(item => matchesLanguage(item, "zzzzzz")));
+});
+
+test("session labels use the current language without changing technical details", async () => {
+  const status = { queue_index: 0, matches: 1, wins: 1, trophies: 123 };
+  await use("fr");
+  assert.equal(sessionText("Reading menu"), "Lecture du menu");
+  assert.match(sessionText("Verifying CROW"), /Corbac/);
+  assert.equal(sessionText("Vision ready (CPU)"), "Détection prête (CPU)");
+  assert.equal(sessionText("Trace @@{state}"), "Trace @@{state}");
+  assert.equal(sessionText("Touch service unavailable (service exited)"), "Service tactile indisponible (service arrêté)");
+  assert.equal(sessionText("Select CROW in the lobby and confirm that name"), "Sélectionnez Corbac dans le salon, puis confirmez son nom");
+  assert.equal(sessionText("CROW"), "Corbac");
+  assert.equal(sessionText("Telegram rejected the bot token."), "Telegram a rejeté le jeton du bot.");
+  assert.equal(sessionText("The entities model is missing. Extract the entire ZIP."), "Le modèle entities est introuvable. Extrayez tout le ZIP.");
+  assert.equal(sessionText("Could not save workspace. There is not enough disk space to save the workspace."),
+    "Impossible d’enregistrer l’espace de travail. " + t("There is not enough disk space to save the workspace."));
+  assert.equal(sessionText("trio-rank-3"), "3e place (égalité)");
+  assert.equal(sessionText("rank-7"), "Place : 7");
+  assert.equal(queueProgress(status, 3), "File 1/3, 1 match, 1 victoire (123 trophées)");
+  await use("en");
+  assert.equal(queueProgress(status, 3), "Queue 1/3, 1 match, 1 win (123 trophies)");
+});
+
+test("plural forms follow the selected language", async () => {
+  await use("pl");
+  assert.equal(t("{count} matches", { count: 1 }), "1 mecz");
+  assert.equal(t("{count} matches", { count: 2 }), "2 mecze");
+  assert.equal(t("{count} matches", { count: 12 }), "12 meczów");
+  await use("ja");
+  assert.equal(t("{count} matches", { count: 3 }), "3 試合");
+  await use("en");
+  assert.equal(t("{count} matches", { count: 1 }), "1 match");
+});
+
+test("translated brawler names round-trip to the original profile name", async () => {
+  for (const code of Object.keys(languages)) {
+    const catalog = await loadLanguage(code, system);
+    applyLanguage(catalog);
+    for (const key of Object.keys(catalog.brawlers)) assert.ok(brawlersByKey.has(key), code + " " + key);
+    for (const { name } of brawlers) {
+      assert.equal(canonicalBrawler(brawlerName(name)), name, code + " " + name);
+    }
+    assert.equal(canonicalBrawler("My custom name"), "My custom name");
+  }
+  await use("fr");
+  assert.equal(brawlerName("CROW"), "Corbac");
+  assert.equal(canonicalBrawler("medor"), "Ruffs");
+  assert.deepEqual(historyNames({ name: "corba" }).name_matches, ["Crow"]);
+  const order = historyNames({ name: "", sort: "name", view: "brawlers" }).name_order;
+  assert.ok(order.indexOf("Ruffs") < order.indexOf("Mortis"));
+});

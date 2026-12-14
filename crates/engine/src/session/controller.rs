@@ -1,11 +1,12 @@
 use super::{
     ipc,
-    status::{Reply, Session, queue_text, valid_cursor, valid_id},
+    status::{Reply, Session, queue_in, queue_text, valid_cursor, valid_id},
     worker::Worker,
 };
 use crate::{
     android::Adb,
     cancel::Cancel,
+    i18n::Language,
     paths::Paths,
     settings::{Entry, Settings, brawler_key},
 };
@@ -107,7 +108,24 @@ impl Controller {
             .to_owned())
     }
 
-    pub fn queue(&mut self, page: usize, pending: Option<&Settings>) -> Result<String> {
+    pub fn queue(
+        &mut self,
+        page: usize,
+        pending: Option<&Settings>,
+        language: Language,
+    ) -> Result<String> {
+        if language.code() != "en" {
+            let mut current = self.status()?;
+            if current["active"] == true {
+                let entries: Vec<Entry> = serde_json::from_value(current["queue"].take())?;
+                return queue_in(&entries, page, language);
+            }
+            return queue_in(
+                &pending.unwrap_or(&self.session.settings).queue,
+                page,
+                language,
+            );
+        }
         let cmd = format!("queue-page/{page}");
         if self.owns_session() {
             return Ok(self

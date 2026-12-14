@@ -292,7 +292,7 @@ export function TrophyPush({
             <div>
               <h2>{t("Queue preview")}</h2>
               <p>{entries.length
-                ? t("{shown} of {count} owned brawlers below {target}.", { shown: formatNumber(entries.length), count: preview.roster.length, target: targetLabel })
+                ? t("{shown} of {count} owned brawlers below {target}.", { shown: entries.length, count: preview.roster.length, target: targetLabel })
                 : t("Every owned brawler has reached {target}.", { target: targetLabel })}</p>
             </div>
             {!!entries.length && (

@@ -286,18 +286,22 @@ fn write_history(db: &Connection, out: &mut dyn Write) -> Result<()> {
     Ok(())
 }
 
-fn write_logs(db: &Connection, out: &mut dyn Write) -> Result<()> {
+fn write_logs(db: &Connection, out: &mut dyn Write, language: crate::i18n::Language) -> Result<()> {
     db.execute_batch(
         "CREATE TEMP TABLE log_export AS
          SELECT recorded, serial, mode, level, message, run
          FROM session_events ORDER BY id DESC LIMIT 10000",
     )?;
-    let result = write_log_rows(db, out);
+    let result = write_log_rows(db, out, language);
     db.execute_batch("DROP TABLE temp.log_export")?;
     result
 }
 
-fn write_log_rows(db: &Connection, out: &mut dyn Write) -> Result<()> {
+fn write_log_rows(
+    db: &Connection,
+    out: &mut dyn Write,
+    language: crate::i18n::Language,
+) -> Result<()> {
     let mut statement = db.prepare("SELECT * FROM temp.log_export ORDER BY rowid")?;
     out.write_all(b"[\n")?;
     for (i, values) in statement.query_map([], |row| cells(row, 6))?.enumerate() {
@@ -305,7 +309,7 @@ fn write_log_rows(db: &Connection, out: &mut dyn Write) -> Result<()> {
         if i > 0 {
             out.write_all(b",\n")?;
         }
-        let value = json!({
+        let mut value = json!({
             "time": values[0],
             "device": values[1],
             "mode": values[2],
@@ -313,24 +317,35 @@ fn write_log_rows(db: &Connection, out: &mut dyn Write) -> Result<()> {
             "message": values[4],
             "run": values[5],
         });
+        if let Some(raw) = values[4].as_str() {
+            let text = language.event(raw);
+            if text != raw {
+                value["original"] = value["message"].take();
+                value["message"] = text.into_owned().into();
+            }
+        }
         serde_json::to_writer(&mut *out, &value)?;
     }
     out.write_all(b"\n]\n")?;
     Ok(())
 }
 
-pub(super) fn export(db: &Connection, cmd: &str, path: Option<&Path>) -> Result<Value> {
+pub(super) fn export(
+    db: &Connection,
+    cmd: &str,
+    path: Option<&Path>,
+    language: crate::i18n::Language,
+) -> Result<Value> {
     if let Some(path) = path {
-        let write = match cmd {
-            "exportHistory" => write_history,
-            "exportLogs" => write_logs,
+        files::atomic_write(path, |out| match cmd {
+            "exportHistory" => write_history(db, out),
+            "exportLogs" => write_logs(db, out, language),
             _ => bail!("Unknown export"),
-        };
-        files::atomic_write(path, |out| write(db, out))?;
+        })?;
         return Ok(true.into());
     }
     if cmd == "exportLogs" {
-        return Ok(json!(events::rows(db, &json!({}), 10000, false)?));
+        return Ok(json!(events::rows(db, &json!({}), 10000, false, language)?));
     }
     let mut data = Vec::new();
     write_history(db, &mut data)?;
@@ -367,7 +382,7 @@ mod tests {
                 .to_string()
                 .contains("line 4")
         );
-        let csv = export(&db, "exportHistory", None)?;
+        let csv = export(&db, "exportHistory", None, crate::i18n::Language::default())?;
         assert_eq!(csv.as_str().unwrap().lines().count(), 2);
         assert!(csv.as_str().unwrap().contains("'=Support"));
         Ok(())
